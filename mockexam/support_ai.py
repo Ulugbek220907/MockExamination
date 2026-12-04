@@ -13,7 +13,7 @@ The model is SUPPORT_AI_MODEL (Admin → Support AI compares candidates on the s
 the site's own settings (prices, allowances, refund rules), so they change when those change.
 
 Limits: SUPPORT_AI_PER_USER_PER_DAY (10) answers per student, SUPPORT_AI_PER_DAY (300) for the whole bot and
-SUPPORT_AI_USD_PER_DAY ($0.50); past any of them the bot simply relays to the owner. Questions are cut to 800
+SUPPORT_AI_USD_PER_DAY ($0.20); past any of them the bot simply relays to the owner. Questions are cut to 800
 characters, photos and voice messages always go to the owner, and the answer may link only to TestDay's own addresses.
 """
 
@@ -165,9 +165,9 @@ _spent_lock = threading.Lock()
 
 def _day_budget():
     try:
-        return float(_env("SUPPORT_AI_USD_PER_DAY", "0.5") or 0.5)
+        return float(_env("SUPPORT_AI_USD_PER_DAY", "0.2") or 0.2)
     except ValueError:
-        return 0.5
+        return 0.2
 
 
 def spent_today():

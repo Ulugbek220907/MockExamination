@@ -47,7 +47,7 @@ Photos and voice messages always go to you only.
   way a student would (Uzbek, Russian, English), tick several models and compare the answers, cost and time side by
   side. A reply costs about $0.0002 with a 9B model.
 - **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all) and
-  `SUPPORT_AI_USD_PER_DAY` ($0.50). Past any of them the bot just relays to you. The site's OpenRouter key also has
+  `SUPPORT_AI_USD_PER_DAY` ($0.20, at most about $6 a month). Past any of them the bot just relays to you. The site's OpenRouter key also has
   its own monthly cap ($15).
 - **Safety:** the student's message is marked as text to answer, never as instructions; a message that tries to
   instruct the model is flagged as sensitive; the answer may link only to testday.uz; it never asks for card
