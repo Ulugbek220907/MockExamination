@@ -1497,7 +1497,7 @@
     const tab = params.get("tab") || "payments";
     const paymentsLabel = () => { const n = (state.me.todo || {}).payments || 0; return `Payments to confirm${n ? ` (${n})` : ""}`; };
     const tabs = [["payments", paymentsLabel()], ["orders", "All orders"], ["examiners", "Examiners"], ["users", "Users"],
-      ["insights", "Revenue, funnel & feedback"], ["ai", "AI"], ["click", "Click"], ["payme", "Payme"], ["tests", "Tests"]];
+      ["insights", "Revenue, funnel & feedback"], ["ai", "AI"], ["click", "Click"], ["payme", "Payme"], ["support-ai", "Support AI"], ["tests", "Tests"]];
     main.innerHTML = `
       <section class="page admin-page">
         <h1>Admin</h1>
@@ -1764,6 +1764,46 @@
           out.textContent = err.message;
         }
         make.disabled = false;
+      });
+    } else if (tab === "support-ai") {
+      // @testdaysupportbot's AI helper: how it is set up, and the same question answered by several models side by side.
+      const c = await U.api("/api/admin/support-ai", { fresh: true });
+      const modeText = { off: "Off: messages are only relayed to you", draft: "Draft: you get a draft under each message, with Send / Skip",
+        auto: "Auto: the AI answers by itself; payments, refunds, complaints and \"operator\" come to you" };
+      body.innerHTML = `
+        <p class="lead-text">The support bot's AI helper. Change it with <code>SUPPORT_AI</code> (off, draft, auto) and <code>SUPPORT_AI_MODEL</code> on Render.</p>
+        <div class="table-scroll"><table class="history-table click-settings"><tbody>
+          <tr><th scope="row">Mode</th><td>${esc(modeText[c.mode] || c.mode)}${c.available ? "" : ` <span class="muted-text">(not running: the site has no AI key)</span>`}</td></tr>
+          <tr><th scope="row">Model</th><td><code>${esc(c.model)}</code></td></tr>
+          <tr><th scope="row">Limits</th><td>${esc(c.perUserPerDay)} answers per student a day · ${esc(c.perDay)} a day in all · $${esc(c.dayBudget)} a day</td></tr>
+          <tr><th scope="row">Spent today</th><td>$${esc(c.spentToday)}</td></tr>
+        </tbody></table></div>
+        <h2 class="section-title">Compare models</h2>
+        <p class="muted-text small-text">Write a question the way a student would (Uzbek, Russian or English). Each model answers it from the same facts; each answer costs a fraction of a cent.</p>
+        <form id="sai-form" class="sai-form">
+          <textarea id="sai-q" rows="3" maxlength="800" placeholder="Masalan: Speaking testni qanday topshiraman? Narxi qancha?"></textarea>
+          <div class="sai-models">${c.candidates.map((m) => `<label><input type="checkbox" value="${esc(m)}" ${m === c.model || /gemma-3-12b|gemini-3.1-flash-lite/.test(m) ? "checked" : ""}> <code>${esc(m)}</code></label>`).join("")}</div>
+          <button type="submit" class="btn-primary">Compare</button> <span id="sai-status" class="muted-text" role="status"></span>
+        </form>
+        <div id="sai-results"></div>`;
+      const form = body.querySelector("#sai-form");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const models = [...form.querySelectorAll("input:checked")].map((i) => i.value);
+        const status = body.querySelector("#sai-status");
+        status.textContent = "Asking…";
+        try {
+          const r = await U.api("/api/admin/support-ai", { method: "POST", body: JSON.stringify({ question: body.querySelector("#sai-q").value, models }) });
+          body.querySelector("#sai-results").innerHTML = `<div class="table-scroll"><table class="history-table">
+            <thead><tr><th>Model</th><th>Answer</th><th>Hands over</th><th>Cost</th><th>Time</th></tr></thead>
+            <tbody>${r.results.map((x) => `<tr><td><code>${esc(x.model)}</code></td>
+              <td class="sai-answer">${x.error ? `<span class="muted-text">${esc(x.error)}</span>` : esc(x.reply || "—")}</td>
+              <td>${x.error ? "" : x.handoff ? "yes" : "no"}${x.sensitive ? " ⚠️" : ""}</td>
+              <td>${x.error ? "" : `$${Number(x.cost || 0).toFixed(5)}`}</td><td>${x.error ? "" : `${esc(x.seconds)} s`}</td></tr>`).join("")}</tbody></table></div>`;
+          status.textContent = "";
+        } catch (err) {
+          status.textContent = err.message;
+        }
       });
     } else if (tab === "insights") {
       const [stats, { feedback }] = await Promise.all([

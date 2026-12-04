@@ -219,10 +219,12 @@ def complete_json_with(model, system, content, schema, name, max_tokens=8000, re
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
         "response_format": {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
-        "reasoning": {"effort": reasoning or reasoning_level(), "exclude": True},
         "max_tokens": max_tokens,
         "provider": {"require_parameters": True, **({} if policy == "allow" else {"data_collection": "deny"})},
     }
+    # Small models have no reasoning setting; with require_parameters, sending one would rule out every provider.
+    if reasoning != "off":
+        body["reasoning"] = {"effort": reasoning or reasoning_level(), "exclude": True}
     last, spent, tokens_in, tokens_out = None, 0.0, 0, 0
     for attempt in range(1, attempts + 1):
         started = time.monotonic()
