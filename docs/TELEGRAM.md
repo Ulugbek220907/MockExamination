@@ -31,28 +31,73 @@ shows one line `widgets refused (...)` every 6 hours while it lasts; that is exp
 - The Account page notices the connection by itself (it checks while waiting and when you come back to the tab), so
   no reload is needed.
 
-## The support bot's AI helper (`mockexam/support_ai.py`)
+## The support bot's AI agent (`mockexam/support_ai.py`)
 
-A small, cheap model reads each **text** message a student sends to @testdaysupportbot and answers from a fixed set of
-facts about TestDay (built from the site's real prices, AI allowances and refund rules, so they stay current).
-Photos and voice messages always go to you only.
+Students write to @testdaysupportbot and an AI agent answers them directly, like a friendly support person: in their
+language, short, remembering the last few messages of the conversation (6 hours). It answers only from TestDay's
+facts, which are built from the site's real prices, AI allowances and refund rules, so they stay current. No buttons,
+no commands except /start, no "message sent" notes.
 
-| `SUPPORT_AI` | What happens |
-|---|---|
-| `draft` (default) | You get the student's message as before, **plus the AI's draft** with **✅ Send** and **🗑 Skip**. Nothing reaches the student unless you tap Send. Start here and watch the quality for a week. |
-| `auto` | The AI answers the student itself, with a note that it's automatic and that writing "operator" reaches a person. **Payments, refunds, orders, errors, complaints, "operator" / "человек"** and anything the facts don't cover are never answered by the AI: the student gets "we'll answer soon" and you get "⚠️ Needs you". You always see the question and the AI's answer, and can correct it by replying to that line. |
-| `off` | Only the relay, as before. |
+When something needs a person (a payment that didn't open a pass, money charged, a refund, an account that can't sign
+in, a bug, a complaint, deleting data), the agent is understanding, asks for what's missing (the account email, the
+order number MX…, what they see) and says the team will get back to them. The problem is written as **a row in your
+Google Sheet** (time, status "new", category, a one-line summary, the message, the student's name, @username, Telegram
+ID, TestDay email, and the conversation). Money and orders are always written down, even if the model thought it
+answered. The same problem from the same student within 10 minutes is written once, unless they add new details (an
+order number, an email). If the Sheet isn't set up or fails, the problem comes to your Telegram chat instead (reply to
+that message to answer the student), so nothing is lost.
 
-- **Model:** `SUPPORT_AI_MODEL` (default `qwen/qwen3.5-9b`). Choose it in **Admin → Support AI**: write a question the
-  way a student would (Uzbek, Russian, English), tick several models and compare the answers, cost and time side by
-  side. A reply costs about $0.0002 with a 9B model.
-- **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all) and
-  `SUPPORT_AI_USD_PER_DAY` ($0.20, at most about $6 a month). Past any of them the bot just relays to you. The site's OpenRouter key also has
-  its own monthly cap ($15).
-- **Safety:** the student's message is marked as text to answer, never as instructions; a message that tries to
-  instruct the model is flagged as sensitive; the answer may link only to testday.uz; it never asks for card
-  numbers, passwords or codes; Markdown is removed and the length is capped.
-- Drafts live in the server's memory: after a restart, old Send buttons say the draft is gone (just reply by hand).
+Photos and voice messages: the agent asks the student to write it as text (a photo with a caption is read).
+If a student asks whether it's a bot, it says honestly it's TestDay's virtual assistant and the team reads every
+problem.
+
+- **Settings on Render:** `SUPPORT_AI` (on by default; `off` = the old relay to your Telegram), `SUPPORT_AI_MODEL`
+  (default `qwen/qwen3.5-9b`; compare models in **Admin → Support AI**), `SUPPORT_ISSUES_URL`, `SUPPORT_ISSUES_SECRET`.
+- **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all),
+  `SUPPORT_AI_USD_PER_DAY` ($0.20, at most about $6 a month). Past a limit (or if the AI fails) the student gets
+  "Xabaringizni oldim, tez orada javob beraman" and the message reaches you. The site's OpenRouter key also has its
+  own monthly cap ($15). A reply costs about $0.0002.
+- **Safety:** the student's text is fenced as data and instructions to the model are flagged and written down; the
+  answer may link only to testday.uz; it never asks for card numbers, passwords or codes, never promises a refund or a
+  band; Markdown is removed and the length is capped. The Sheet only accepts posts with the secret, and the script
+  stores every value as text (a message starting with `=` can't become a formula).
+
+### Connecting the Google Sheet (about 5 minutes)
+
+1. Create a Google Sheet, e.g. "TestDay support problems".
+2. In it: **Extensions → Apps Script**. Delete what's there and paste the script below. Replace
+   `PASTE-YOUR-SECRET-HERE` with a long random text you make up (30+ letters and digits; don't send it to anyone).
+   Save.
+3. **Deploy → New deployment →** type **Web app**; *Execute as:* **Me**; *Who has access:* **Anyone** → **Deploy**,
+   allow the access Google asks for, and copy the **Web app URL** (`https://script.google.com/macros/s/…/exec`).
+   ("Anyone" lets the site post to it; the secret keeps everyone else out.)
+4. On Render (service `testday`): `SUPPORT_ISSUES_URL` = that URL, `SUPPORT_ISSUES_SECRET` = the same secret. Save.
+5. Check **Admin → Support AI**: "Problems go to: your Google Sheet".
+
+```javascript
+// TestDay support problems -> this Google Sheet (one row per problem).
+const SECRET = 'PASTE-YOUR-SECRET-HERE';
+const HEADERS = ['Time (Tashkent)', 'Status', 'Category', 'Summary', 'Message', 'Name', 'Telegram',
+                 'Telegram ID', 'TestDay email', 'Conversation'];
+
+function doPost(e) {
+  let data;
+  try { data = JSON.parse(e.postData.contents); } catch (err) { return reply('bad'); }
+  if (!data || data.secret !== SECRET) return reply('no');
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  if (sheet.getLastRow() === 0) { sheet.appendRow(HEADERS); sheet.setFrozenRows(1); }
+  // Every value is stored as text: a message starting with = + - @ cannot become a formula.
+  const text = (v) => { v = String(v === undefined || v === null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+  sheet.appendRow([data.time, data.status, data.category, data.summary, data.message, data.name,
+                   data.username ? '@' + data.username : '', data.telegram_id, data.email, data.conversation].map(text));
+  return reply('ok');
+}
+
+function reply(t) { return ContentService.createTextOutput(t); }
+```
+
+When you've dealt with a problem, change its Status cell (e.g. "done"). To reach the student: the @username or Telegram
+ID, or the TestDay email.
 
 ## Setting it up
 

@@ -1768,12 +1768,11 @@
     } else if (tab === "support-ai") {
       // @testdaysupportbot's AI helper: how it is set up, and the same question answered by several models side by side.
       const c = await U.api("/api/admin/support-ai", { fresh: true });
-      const modeText = { off: "Off: messages are only relayed to you", draft: "Draft: you get a draft under each message, with Send / Skip",
-        auto: "Auto: the AI answers by itself; payments, refunds, complaints and \"operator\" come to you" };
       body.innerHTML = `
-        <p class="lead-text">The support bot's AI helper. Change it with <code>SUPPORT_AI</code> (off, draft, auto) and <code>SUPPORT_AI_MODEL</code> on Render.</p>
+        <p class="lead-text">The support bot's AI agent answers students like a support person and writes problems to your Google Sheet. Settings on Render: <code>SUPPORT_AI</code> (on/off), <code>SUPPORT_AI_MODEL</code>, <code>SUPPORT_ISSUES_URL</code>, <code>SUPPORT_ISSUES_SECRET</code>.</p>
         <div class="table-scroll"><table class="history-table click-settings"><tbody>
-          <tr><th scope="row">Mode</th><td>${esc(modeText[c.mode] || c.mode)}${c.available ? "" : ` <span class="muted-text">(not running: the site has no AI key)</span>`}</td></tr>
+          <tr><th scope="row">Agent</th><td>${c.enabled ? (c.available ? "On" : "On, but not running: the site has no AI key") : "Off: messages are only relayed to you"}</td></tr>
+          <tr><th scope="row">Problems go to</th><td>${c.sheet ? "your Google Sheet" : "your Telegram chat (the Google Sheet is not set up yet)"}</td></tr>
           <tr><th scope="row">Model</th><td><code>${esc(c.model)}</code></td></tr>
           <tr><th scope="row">Limits</th><td>${esc(c.perUserPerDay)} answers per student a day · ${esc(c.perDay)} a day in all · $${esc(c.dayBudget)} a day</td></tr>
           <tr><th scope="row">Spent today</th><td>$${esc(c.spentToday)}</td></tr>
@@ -1795,10 +1794,10 @@
         try {
           const r = await U.api("/api/admin/support-ai", { method: "POST", body: JSON.stringify({ question: body.querySelector("#sai-q").value, models }) });
           body.querySelector("#sai-results").innerHTML = `<div class="table-scroll"><table class="history-table">
-            <thead><tr><th>Model</th><th>Answer</th><th>Hands over</th><th>Cost</th><th>Time</th></tr></thead>
+            <thead><tr><th>Model</th><th>Answer</th><th>Written to the Sheet</th><th>Cost</th><th>Time</th></tr></thead>
             <tbody>${r.results.map((x) => `<tr><td><code>${esc(x.model)}</code></td>
               <td class="sai-answer">${x.error ? `<span class="muted-text">${esc(x.error)}</span>` : esc(x.reply || "—")}</td>
-              <td>${x.error ? "" : x.handoff ? "yes" : "no"}${x.sensitive ? " ⚠️" : ""}</td>
+              <td>${x.error ? "" : x.escalate ? `yes: ${esc(x.category)}${x.summary ? ` (${esc(x.summary)})` : ""}` : "no"}</td>
               <td>${x.error ? "" : `$${Number(x.cost || 0).toFixed(5)}`}</td><td>${x.error ? "" : `${esc(x.seconds)} s`}</td></tr>`).join("")}</tbody></table></div>`;
           status.textContent = "";
         } catch (err) {

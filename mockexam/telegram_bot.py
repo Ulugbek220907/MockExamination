@@ -19,7 +19,6 @@ quickly; anything a user sends is treated as untrusted text.
 """
 
 import base64
-import secrets
 import datetime
 import hashlib
 import hmac
@@ -290,18 +289,18 @@ WORDS = {
 }
 
 SUPPORT_WORDS = {
-    "uz": {"hello": "Assalomu alaykum! TestDay yordam xizmati. Savolingizni yozing (matn, rasm yoki ovozli xabar), tez orada javob beramiz.",
-           "got": "Rahmat, xabaringiz yuborildi. Tez orada javob beramiz.", "slow": "Juda ko'p xabar. Birozdan keyin yozing, iltimos.",
-           "off": "Yordam xizmati hozir ishlamayapti. Iltimos, saytdagi Feedback tugmasidan foydalaning.",
-           "ai_note": "🤖 Bu avtomatik javob. Odam bilan gaplashish uchun «operator» deb yozing."},
-    "ru": {"hello": "Здравствуйте! Поддержка TestDay. Напишите вопрос (текст, фото или голосовое), мы скоро ответим.",
-           "got": "Спасибо, сообщение отправлено. Скоро ответим.", "slow": "Слишком много сообщений. Напишите чуть позже, пожалуйста.",
-           "off": "Поддержка сейчас не работает. Пожалуйста, воспользуйтесь кнопкой Feedback на сайте.",
-           "ai_note": "🤖 Это автоматический ответ. Чтобы поговорить с человеком, напишите «оператор»."},
-    "en": {"hello": "Hello! This is TestDay support. Write your question (text, photo or voice message) and we will answer soon.",
-           "got": "Thank you, your message has been sent. We will answer soon.", "slow": "Too many messages. Please write again a little later.",
-           "off": "Support is not available right now. Please use the Feedback button on the site.",
-           "ai_note": "🤖 This is an automatic answer. To talk to a person, write \"operator\"."},
+    "uz": {"hello": "Assalomu alaykum! TestDay yordam xizmati 😊 Savolingizni yozing, yordam beraman.",
+           "got": "Xabaringizni oldim, tez orada javob beraman 🙂",
+           "media": "Iltimos, savol yoki muammoni matn bilan yozib yuboring, shunda tezroq yordam bera olaman 🙂", "slow": "Juda ko'p xabar. Birozdan keyin yozing, iltimos.",
+           "off": "Yordam xizmati hozir ishlamayapti. Iltimos, saytdagi Feedback tugmasidan foydalaning."},
+    "ru": {"hello": "Здравствуйте! Поддержка TestDay 😊 Напишите ваш вопрос, я помогу.",
+           "got": "Получила ваше сообщение, скоро отвечу 🙂",
+           "media": "Пожалуйста, опишите вопрос или проблему текстом, так я смогу помочь быстрее 🙂", "slow": "Слишком много сообщений. Напишите чуть позже, пожалуйста.",
+           "off": "Поддержка сейчас не работает. Пожалуйста, воспользуйтесь кнопкой Feedback на сайте."},
+    "en": {"hello": "Hi! This is TestDay support 😊 Write your question and I'll help.",
+           "got": "Got your message, I'll get back to you soon 🙂",
+           "media": "Could you write your question or problem as text? That way I can help faster 🙂", "slow": "Too many messages. Please write again a little later.",
+           "off": "Support is not available right now. Please use the Feedback button on the site."},
 }
 
 
@@ -549,6 +548,12 @@ _threads_lock = threading.Lock()
 MARK = re.compile(r"#u(\d{3,15})\b")
 
 
+def _thank(chat_id, words):
+    if _thanked.get(chat_id, 0) < time.time() - 1800:   # one note per half hour, not one per message
+        _thanked[chat_id] = time.time()
+        call("support", "sendMessage", {"chat_id": chat_id, "text": words["got"]})
+
+
 def _remember(owner_message_id, student_id):
     with _threads_lock:
         _threads[owner_message_id] = student_id
@@ -563,94 +568,62 @@ def run_later(fn):
     threading.Thread(target=fn, daemon=True).start()
 
 
-_drafts = {}             # draft id -> (the student's chat id, the AI's text); the owner sends or skips it
-_drafts_lock = threading.Lock()
+_logged = {}             # (student chat id, category) -> when it was last written to the Sheet
 
 
-def _keep_draft(student_id, text):
-    draft_id = secrets.token_hex(4)
-    with _drafts_lock:
-        _drafts[draft_id] = (student_id, text)
-        if len(_drafts) > 500:
-            for k in list(_drafts)[:250]:
-                del _drafts[k]
-    return draft_id
+def _tashkent_now():
+    return (now() + datetime.timedelta(hours=5)).strftime("%Y-%m-%d %H:%M")
 
 
-def _thank(chat_id, words):
-    if _thanked.get(chat_id, 0) < time.time() - 1800:   # one thank-you per half hour, not one per message
-        _thanked[chat_id] = time.time()
-        call("support", "sendMessage", {"chat_id": chat_id, "text": words["got"]})
-
-
-def support_ai_reply(student_id, lang, text, header_id, mode):
-    """Ask the AI about one student message; in draft mode show the owner a draft to send, in auto mode answer the
-    student (or hand the message to the owner). Never raises."""
-    owner = owner_chat()
-    words = SUPPORT_WORDS[lang]
-    try:
-        r = support_ai.answer(text)
-    except Exception as e:  # noqa: BLE001 — a failing model must never lose the message: the owner has it already
-        log.warning("Support AI failed: %s", e)
-        if mode == "auto":
-            quietly("support", "sendMessage", {"chat_id": student_id, "text": words["got"]})
+def report_problem(student, category, summary, message, conversation):
+    """A problem a person must act on: a row in the owner's Google Sheet, or (if the Sheet isn't set up or failed) a
+    message in the owner's Telegram chat that they can reply to. Never raises."""
+    key = (student["id"], category)
+    new_details = bool(re.search(r"@|\bMX\s?\d+|\d{5,}", message or ""))
+    if _logged.get(key, 0) > time.time() - 600 and not new_details:
+        return                    # the same problem from the same student a few minutes ago: already written down
+    _logged[key] = time.time()
+    if len(_logged) > 5000:
+        for k in list(_logged)[:2500]:
+            del _logged[k]
+    row = {"time": _tashkent_now(), "telegram_id": student["id"], "name": student.get("name", ""),
+           "username": student.get("username", ""), "email": student.get("email", ""), "category": category,
+           "summary": summary, "message": (message or "")[:1000], "conversation": conversation[:3000], "status": "new"}
+    if support_ai.log_issue(row):
         return
-    note = f"{r['model'].split('/')[-1]} · ${r['cost']:.5f} · {r['seconds']}s"
-    flags = " · ⚠️ payment/order/complaint" if r["sensitive"] else ""
-    reply_to = {"reply_to_message_id": header_id} if header_id else {}
-    if mode == "draft":
-        if r["handoff"] or not r["reply"]:
-            sent = quietly("support", "sendMessage", {"chat_id": owner, **reply_to,
-                                                      "text": f"🤖 No draft: the AI says a person should answer ({note}){flags}"})
-        else:
-            draft_id = _keep_draft(student_id, r["reply"])
-            sent = quietly("support", "sendMessage", {
-                "chat_id": owner, **reply_to, "text": f"🤖 Draft ({note}){flags}:\n\n{r['reply']}",
-                "reply_markup": {"inline_keyboard": [[{"text": "✅ Send", "callback_data": f"sa:{draft_id}"},
-                                                      {"text": "🗑 Skip", "callback_data": f"sx:{draft_id}"}]]}})
-    elif r["handoff"] or r["sensitive"] or not r["reply"]:
-        quietly("support", "sendMessage", {"chat_id": student_id, "text": words["got"]})
-        sent = quietly("support", "sendMessage", {"chat_id": owner, **reply_to,
-                                                  "text": f"⚠️ Needs you: the AI handed this over ({note}){flags}"})
-    else:
-        quietly("support", "sendMessage", {"chat_id": student_id, "text": f"{r['reply']}\n\n{words['ai_note']}"})
-        sent = quietly("support", "sendMessage", {"chat_id": owner, **reply_to,
-                                                  "text": f"🤖 Answered automatically ({note}):\n\n{r['reply']}"})
+    owner = owner_chat()
+    if owner is None:
+        return
+    who = " ".join(x for x in (student.get("name"), f"@{student['username']}" if student.get("username") else "",
+                               student.get("email")) if x)
+    sent = quietly("support", "sendMessage", {"chat_id": owner, "text":
+                   f"💬 #u{student['id']} {who}\n[{category}] {summary}\n\n{(message or '')[:1500]}"[:4000]})
     if sent:
-        _remember(sent["message_id"], student_id)     # the owner can reply to this line too
+        _remember(sent["message_id"], student["id"])      # the owner can reply to this message
 
 
-def support_callback(cb):
-    """The owner's ✅ Send / 🗑 Skip on a draft. Only the owner's taps count."""
-    owner = owner_chat()
-    data = str(cb.get("data") or "")
-    if owner is None or (cb.get("from") or {}).get("id") != owner or not re.fullmatch(r"s[ax]:[0-9a-f]{8}", data):
-        quietly("support", "answerCallbackQuery", {"callback_query_id": cb["id"]})
+def support_reply(student, lang, text):
+    """The AI agent answers one student message and writes problems down. Never raises."""
+    words = SUPPORT_WORDS[lang]
+    past = support_ai.history(student["id"])
+    conversation = "\n".join(f"{who}: {t}" for who, t in past + [("Student", text)])
+    try:
+        r = support_ai.answer(text, past=past, name=student.get("name"))
+    except Exception as e:  # noqa: BLE001 — the student still gets an answer, and the problem is written down
+        log.warning("Support AI failed: %s", e)
+        quietly("support", "sendMessage", {"chat_id": student["id"], "text": words["got"]})
+        report_problem(student, "unanswered", "The AI could not answer; please reply.", text, conversation)
         return
-    with _drafts_lock:
-        draft = _drafts.pop(data[3:], None)
-    message = cb.get("message") or {}
-    if not draft:
-        quietly("support", "answerCallbackQuery", {"callback_query_id": cb["id"], "text": "This draft is gone (already sent or the server restarted)."})
-        return
-    student_id, text = draft
-    if data.startswith("sa:"):
-        try:
-            call("support", "sendMessage", {"chat_id": student_id, "text": text})
-            status = "✓ Sent"
-        except TelegramError as e:
-            status = f"Could not send: {e}"
-    else:
-        status = "Skipped"
-    quietly("support", "answerCallbackQuery", {"callback_query_id": cb["id"], "text": status})
-    if message.get("message_id"):
-        quietly("support", "editMessageText", {"chat_id": owner, "message_id": message["message_id"],
-                                               "text": f"{message.get('text') or ''}\n\n— {status}"[:4000]})
+    reply = r["reply"] or words["got"]
+    quietly("support", "sendMessage", {"chat_id": student["id"], "text": reply})
+    support_ai.remember(student["id"], text, reply)
+    if r["escalate"]:
+        report_problem(student, r["category"], r["summary"] or text[:200], text, f"{conversation}\nYou: {reply}")
 
 
 def handle_support(db, update):
-    if "callback_query" in update:
-        support_callback(update["callback_query"])
+    if "callback_query" in update:      # the support bot has no buttons; an old one just stops spinning
+        quietly("support", "answerCallbackQuery", {"callback_query_id": update["callback_query"]["id"]})
         return
     msg = update.get("message") or {}
     chat = msg.get("chat") or {}
@@ -682,9 +655,6 @@ def handle_support(db, update):
     if text.split(" ")[0].split("@")[0].lower() == "/start":
         call("support", "sendMessage", {"chat_id": chat["id"], "text": words["hello"]})
         return
-    if owner is None:
-        call("support", "sendMessage", {"chat_id": chat["id"], "text": words["off"]})
-        return
     if not SUPPORT_MESSAGES.allow(chat["id"]):
         if _thanked.get(("slow", chat["id"]), 0) < time.time() - 600:
             _thanked[("slow", chat["id"])] = time.time()
@@ -694,19 +664,26 @@ def handle_support(db, update):
     who = f"@{sender['username']}" if sender.get("username") else ""
     profile = profile_for_chat(db, chat["id"]) if "telegram_id" in _profile_columns(db) else None
     account = f" · {profile['email']}" if profile else ""
+    # The AI agent answers, like a support person; photos and voice messages are asked to be written down.
+    if support_ai.available():
+        content = text.strip() or str(msg.get("caption") or "").strip()
+        if not content:
+            call("support", "sendMessage", {"chat_id": chat["id"], "text": words["media"]})
+            return
+        if support_ai.allowed(chat["id"]):
+            student = {"id": chat["id"], "name": name, "username": sender.get("username") or "",
+                       "email": profile["email"] if profile else ""}
+            run_later(lambda: support_reply(student, lang, content))
+            return
+    if owner is None:
+        call("support", "sendMessage", {"chat_id": chat["id"], "text": words["off"]})
+        return
     header = call("support", "sendMessage", {"chat_id": owner, "text": f"💬 #u{chat['id']} {name} {who}{account}".strip()})
     copied = call("support", "copyMessage", {"chat_id": owner, "from_chat_id": chat["id"], "message_id": msg["message_id"]})
     if header:
         _remember(header["message_id"], chat["id"])
     if copied:
         _remember(copied["message_id"], chat["id"])
-    # The AI looks at text messages only (photos and voice messages are for a person), within its limits.
-    ai_mode = support_ai.mode() if support_ai.available() else "off"
-    if ai_mode != "off" and text.strip() and not text.startswith("/") and support_ai.allowed(chat["id"]):
-        student_id, header_id = chat["id"], (header or {}).get("message_id")
-        run_later(lambda: support_ai_reply(student_id, lang, text, header_id, ai_mode))
-        if ai_mode == "auto":
-            return                  # the AI's answer (or its hand-over note) is the reply
     _thank(chat["id"], words)
 
 
