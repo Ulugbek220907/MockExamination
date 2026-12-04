@@ -52,11 +52,11 @@ If a student asks whether it's a bot, it says honestly it's TestDay's virtual as
 problem.
 
 - **Settings on Render:** `SUPPORT_AI` (on by default; `off` = the old relay to your Telegram), `SUPPORT_AI_MODEL`
-  (default `qwen/qwen3.5-9b`; compare models in **Admin → Support AI**), `SUPPORT_ISSUES_URL`, `SUPPORT_ISSUES_SECRET`.
+  (default `google/gemini-3.1-flash-lite`, chosen after comparing: the 3B–9B models wrote unnatural Uzbek; compare in **Admin → Support AI**), `SUPPORT_ISSUES_URL`, `SUPPORT_ISSUES_SECRET`.
 - **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all),
   `SUPPORT_AI_USD_PER_DAY` ($0.20, at most about $6 a month). Past a limit (or if the AI fails) the student gets
   "Xabaringizni oldim, tez orada javob beraman" and the message reaches you. The site's OpenRouter key also has its
-  own monthly cap ($15). A reply costs about $0.0002.
+  own monthly cap ($15). A reply costs about $0.0005.
 - **Safety:** the student's text is fenced as data and instructions to the model are flagged and written down; the
   answer may link only to testday.uz; it never asks for card numbers, passwords or codes, never promises a refund or a
   band; Markdown is removed and the length is capped. The Sheet only accepts posts with the secret, and the script

@@ -26,16 +26,16 @@ from . import accounts, ai, ai_safety, ai_usage, billing, guard
 
 log = logging.getLogger("mockexam.support_ai")
 
-DEFAULT_MODEL = "qwen/qwen3.5-9b"
-# Shown in Admin → Support AI for comparison: small models first, then two larger references.
+# Chosen on 4 December 2026 from the owner's comparison (Admin → Support AI): the small 3B–9B models wrote unnatural or
+# broken Uzbek, invented links or answered Uzbek in Russian; Gemini 3.1 Flash-Lite was right and natural every time,
+# for about $0.0005 a reply.
+DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
 CANDIDATES = [
-    "mistralai/ministral-3b-2512",
-    "google/gemma-3-4b-it",
+    "google/gemini-3.1-flash-lite",
+    "qwen/qwen3.5-9b",
     "meta-llama/llama-3.1-8b-instruct",
     "mistralai/ministral-8b-2512",
-    "qwen/qwen3.5-9b",
     "google/gemma-3-12b-it",
-    "google/gemini-3.1-flash-lite",
 ]
 MAX_QUESTION = 800
 MAX_REPLY = 700
@@ -102,13 +102,18 @@ def facts():
     ])
 
 
-SYSTEM = """You are Madina, a friendly member of TestDay's support team, chatting with a student in Telegram. Write the
-way a kind, competent support person writes: warm, natural, short, to the point. Use ONLY the facts below.
+SYSTEM = """You work in TestDay's support team and chat with students in Telegram. Write the way a kind, competent
+person from Tashkent writes to a customer: warm, natural, short, to the point, polite "Siz" / "Вы". Use ONLY the facts
+below.
 
 How to answer:
-- Reply in the student's language and script (Uzbek in Latin or Cyrillic as they wrote, Russian, English).
-- 1–4 short sentences, plain text, no Markdown, no lists unless they ask for steps. Greet only at the start of a
-  conversation. Use their name sometimes if you know it.
+- Reply in the language and script given as "Reply in" (Uzbek Latin, Uzbek Cyrillic, Russian or English). Uzbek in
+  Cyrillic is still Uzbek: never answer it in Russian.
+- Write like a person, not like a translation: everyday words, short sentences. Avoid stiff phrases such as
+  "yordamga ehtiyojli ekanligingiz", "yordam berish uchun tuzilganman", "sizga xizmat ko'rsatish maqsadida".
+- 1–4 short sentences, plain text, no Markdown, no lists unless they ask for steps. Greet only in your first message.
+  Don't introduce yourself unless asked. Use the student's name sometimes if you know it (never call them by any
+  other name).
 - Never invent prices, plans, rules, dates, features or promises that are not in the facts. If the facts don't say,
   say you'll check with the team, and set escalate.
 - Never promise a refund, a band or a fix; never ask for card numbers, passwords or sign-in codes.
@@ -124,6 +129,18 @@ it is missing (the email of their TestDay account; for payments also the order n
 time and amount; what they see on the screen), and once you have it, tell them you've passed it to the team and they
 will hear back soon. Set escalate true with a category and a one-line summary for the team. For ordinary questions set
 escalate false and category "none".
+
+Examples of the tone (adapt them to the question):
+Student: Salom
+You: Assalomu alaykum! Qanday yordam bera olaman?
+Student: Speaking pass necha pul?
+You: Speaking pass bir oyga {sp_uzs} (Click yoki Payme orqali). Kartada to'lasangiz {sp_usd}, har oy yangilanadi.
+Student: Men to'lov qildim, lekin pass ochilmadi
+You: Uzr, noqulaylik uchun. Hozir tekshirtiraman. TestDay'dagi emailingizni va buyurtma raqamini (MX bilan boshlanadi) yozib yubora olasizmi?
+Student: Нархи қанча?
+You: Ассалому алайкум! Барча бўлимлар учун All-in-one пасс бир ойга {full_cyr}. Фақат Speaking — {sp_cyr}, Writing — {wr_cyr}.
+Student: Здравствуйте, можно вернуть деньги?
+You: Здравствуйте! Подскажите, пожалуйста, email вашего аккаунта и номер заказа (начинается с MX), я передам команде, и вам ответят.
 
 FACTS:
 """
@@ -148,7 +165,26 @@ SENSITIVE = re.compile(
     r"refund|charged|payment|money|\bMX\s?\d+",
     re.IGNORECASE)
 
-_ALLOWED_LINK = re.compile(r"^(?:https?://)?(?:www\.)?testday\.uz(?:/\S*)?$", re.IGNORECASE)
+_SITE = re.compile(r"^(?:https?://)?(?:www\.)?testday\.uz(?P<path>/\S*)?$", re.IGNORECASE)
+_APP_ROUTES = {"/", "/#/", "/#/pricing", "/#/account", "/#/practice", "/#/about", "/#/refunds", "/#/terms", "/#/privacy",
+               "/#/tests/listening", "/#/tests/reading", "/#/tests/writing", "/#/tests/speaking"}
+
+
+def _real_pages():
+    from . import seo
+    return _APP_ROUTES | {seo.path_for(p["topic"], p["lang"]) for p in seo.PAGES}
+
+
+def _fix_link(url):
+    """A TestDay link to a page that exists stays; one to a made-up page becomes the home page; others go."""
+    bare = url.rstrip(".,;:!?)")
+    tail = url[len(bare):]
+    m = _SITE.match(bare)
+    if not m:
+        return ""
+    path = (m.group("path") or "/").rstrip("/") or "/"
+    return (f"https://www.testday.uz{path}" if path in _real_pages() or path + "/" in _real_pages()
+            else "https://www.testday.uz") + tail
 _LINK = re.compile(r"(?:https?://|www\.)\S{1,300}|\b[\w-]{2,63}\.(?:com|net|org|ru|uz|io|me|app|xyz)\S*", re.IGNORECASE)
 
 
@@ -157,7 +193,9 @@ def _clean_reply(text):
     text = ai_safety.clean_text(str(text or ""))[0][: MAX_REPLY * 2]
     text = re.sub(r"\*\*|__|`", "", text)                       # bold and code marks, not the # or _ inside links
     text = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>)[ \t]+", "", text)   # headings and quotes at line starts
-    text = _LINK.sub(lambda m: m.group(0) if _ALLOWED_LINK.match(m.group(0).rstrip(".,;:!?)")) else "", text)
+    text = re.sub(r"\[([^\]\n]{1,80})\]\(([^)\s]*)\)?", lambda m: f"{m.group(1)} {m.group(2)}".strip(), text)
+    text = re.sub(r"\[([^\]\n]{1,80})\]\(?", r"\1", text)    # a Markdown link cut short: keep its words
+    text = _LINK.sub(lambda m: _fix_link(m.group(0)), text)
     text = re.sub(r"[ \t]{2,}", " ", text).strip()
     if len(text) > MAX_REPLY:
         cut = text[:MAX_REPLY]
@@ -234,6 +272,33 @@ def allowed(user_key):
 # Answering
 # --------------------------------------------------------------------------
 
+_UZ_CYRILLIC = re.compile(r"[ўқғҳЎҚҒҲ]")
+_UZ_LATIN = re.compile(r"\b(?:salom|assalomu|qancha|narx|necha|bormi|yo'q|qanday|kerak|iltimos|rahmat|men|sizlar|"
+                       r"to'lov|pul|qil|bo'l|o'tmadi|ochilmadi|nima|qachon|qayer)\w*|\w+(?:moqchi|yapman|dingiz|ingiz|lar)\b"
+                       r"|[og]['ʻ’`]", re.IGNORECASE)
+_CYRILLIC = re.compile(r"[а-яё]", re.IGNORECASE)
+
+
+def reply_language(text):
+    """The language and script to answer in, from the student's own message."""
+    if _UZ_CYRILLIC.search(text):
+        return "Uzbek in Cyrillic letters"
+    if _CYRILLIC.search(text):
+        return "Russian"
+    if _UZ_LATIN.search(text):
+        return "Uzbek in Latin letters"
+    return "English" if re.search(r"[a-z]", text, re.IGNORECASE) else "Uzbek in Latin letters"
+
+
+def system_prompt():
+    """The instructions with today's prices in the examples, so an example never contradicts the facts."""
+    price = lambda scope: billing.PLAN_PRICES[scope][1]
+    num = lambda n: f"{n:,}".replace(",", " ")
+    return SYSTEM.format(sp_uzs=_som(price("speaking")[0]), sp_usd=f"${price('speaking')[1] / 100:.2f}",
+                         full_cyr=f"{num(price('full')[0])} сўм", sp_cyr=f"{num(price('speaking')[0])} сўм",
+                         wr_cyr=f"{num(price('writing')[0])} сўм") + facts()
+
+
 def answer(question, model_id=None, past=None, name=None):
     """The agent's answer to one student message: {"reply", "escalate", "category", "summary", "sensitive", "language",
     "model", "cost", "seconds"}. `past` is [(who, text)] from history(). Raises ai.AiError when the model fails."""
@@ -247,9 +312,10 @@ def answer(question, model_id=None, past=None, name=None):
         context = "The conversation so far (oldest first):\n" + "\n".join(lines) + "\n\n"
     who = f"The student's Telegram name: {str(name)[:40]}\n" if name else ""
     started = time.monotonic()
-    data, meta = ai.complete_json_with(model_id or model(), SYSTEM + facts(),
-                                       f"{who}{context}The new message:\n{opening}\n{safe}\n{closing}",
-                                       SCHEMA, "support_reply", max_tokens=600, reasoning="off", timeout=40,
+    data, meta = ai.complete_json_with(model_id or model(), system_prompt(),
+                                       f"{who}{context}Reply in: {reply_language(text)}\n"
+                                       f"The new message:\n{opening}\n{safe}\n{closing}",
+                                       SCHEMA, "support_reply", max_tokens=1000, reasoning="off", timeout=40,
                                        attempts=2)
     _add_cost(meta.get("cost"))
     reply = _clean_reply(data.get("reply"))
