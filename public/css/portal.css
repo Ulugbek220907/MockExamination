@@ -1486,3 +1486,9 @@ body.signed-in .site-links [data-nav="about"], body.signed-in .site-links [data-
 .plan-cards-4 .plan-local:empty { display: block; min-height: 0; }
 .plan-local strong { color: var(--ink); font-weight: 700; }
 .plan-btn { white-space: nowrap; }
+
+/* Admin → Support AI */
+.sai-form textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); }
+.sai-models { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 14px; }
+.sai-models label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.sai-answer { white-space: pre-wrap; min-width: 18rem; }

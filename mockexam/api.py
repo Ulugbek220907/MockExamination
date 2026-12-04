@@ -42,6 +42,7 @@ HTTP API for accounts, plans and payments, examiners and checks, and admin.
 """
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import os
@@ -49,7 +50,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, guard, notify, speaking, speaking_adaptive, speaking_ai, telegram_bot
+from . import accounts, ai_usage, analytics, auth, billing, checks, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -887,6 +888,43 @@ class AdminPaymeHandler(AdminHandler):
         self.send_json(out)
 
 
+SUPPORT_AI_TRIES = guard.Window("SUPPORT_AI_TRIES_PER_HOUR", 30, 3600)
+
+
+class AdminSupportAiHandler(AdminHandler):
+    """Admin → Support AI. GET: the mode, model, limits and today's spend. POST {question, models}: the same question
+    answered by each model (at most 8), side by side, to choose SUPPORT_AI_MODEL."""
+
+    async def get(self):
+        await self.require_admin()
+        self.send_json({"mode": support_ai.mode(), "model": support_ai.model(), "available": support_ai.available(),
+                        "candidates": support_ai.CANDIDATES, "spentToday": round(support_ai.spent_today(), 5),
+                        "dayBudget": support_ai._day_budget(), "perUserPerDay": guard._int_env("SUPPORT_AI_PER_USER_PER_DAY", 10),
+                        "perDay": guard._int_env("SUPPORT_AI_PER_DAY", 300)})
+
+    async def post(self):
+        await self.require_admin()
+        body = self.body_json()
+        question = str(body.get("question") or "").strip()[:support_ai.MAX_QUESTION]
+        models = [m for m in (body.get("models") or []) if isinstance(m, str) and re.fullmatch(r"[\w.\-]+/[\w.:\-]+", m)][:8]
+        if not question or not models:
+            raise ApiError(400, "Write a question and choose at least one model.")
+        if not SUPPORT_AI_TRIES.allow("admin"):
+            raise ApiError(429, "That's enough comparisons for this hour.")
+
+        def one(model_id):
+            try:
+                return {"model": model_id, **support_ai.answer(question, model_id)}
+            except Exception as e:  # noqa: BLE001 — one model failing must not hide the others
+                return {"model": model_id, "error": str(e)[:200]}
+
+        def all_models():
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(models)) as pool:
+                return list(pool.map(one, models))
+
+        self.send_json({"results": await in_thread(all_models)})
+
+
 class AdminRequestInfoHandler(AdminHandler):
     """What the server sees of this request: tells whether the per-address limits count each visitor (behind
     Cloudflare they need TRUST_CLOUDFLARE=1, or every visitor looks like one of Cloudflare's addresses)."""
@@ -1128,6 +1166,7 @@ def routes():
         (r"/api/admin/click", AdminClickHandler),
         (r"/api/admin/payme", AdminPaymeHandler),
         (r"/api/admin/request-info", AdminRequestInfoHandler),
+        (r"/api/admin/support-ai", AdminSupportAiHandler),
         (r"/api/admin/click/check", AdminClickCheckHandler),
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
         (r"/api/telegram/link", TelegramLinkHandler),

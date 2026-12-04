@@ -31,6 +31,29 @@ shows one line `widgets refused (...)` every 6 hours while it lasts; that is exp
 - The Account page notices the connection by itself (it checks while waiting and when you come back to the tab), so
   no reload is needed.
 
+## The support bot's AI helper (`mockexam/support_ai.py`)
+
+A small, cheap model reads each **text** message a student sends to @testdaysupportbot and answers from a fixed set of
+facts about TestDay (built from the site's real prices, AI allowances and refund rules, so they stay current).
+Photos and voice messages always go to you only.
+
+| `SUPPORT_AI` | What happens |
+|---|---|
+| `draft` (default) | You get the student's message as before, **plus the AI's draft** with **✅ Send** and **🗑 Skip**. Nothing reaches the student unless you tap Send. Start here and watch the quality for a week. |
+| `auto` | The AI answers the student itself, with a note that it's automatic and that writing "operator" reaches a person. **Payments, refunds, orders, errors, complaints, "operator" / "человек"** and anything the facts don't cover are never answered by the AI: the student gets "we'll answer soon" and you get "⚠️ Needs you". You always see the question and the AI's answer, and can correct it by replying to that line. |
+| `off` | Only the relay, as before. |
+
+- **Model:** `SUPPORT_AI_MODEL` (default `qwen/qwen3.5-9b`). Choose it in **Admin → Support AI**: write a question the
+  way a student would (Uzbek, Russian, English), tick several models and compare the answers, cost and time side by
+  side. A reply costs about $0.0002 with a 9B model.
+- **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all) and
+  `SUPPORT_AI_USD_PER_DAY` ($0.50). Past any of them the bot just relays to you. The site's OpenRouter key also has
+  its own monthly cap ($15).
+- **Safety:** the student's message is marked as text to answer, never as instructions; a message that tries to
+  instruct the model is flagged as sensitive; the answer may link only to testday.uz; it never asks for card
+  numbers, passwords or codes; Markdown is removed and the length is capped.
+- Drafts live in the server's memory: after a restart, old Send buttons say the draft is gone (just reply by hand).
+
 ## Setting it up
 
 1. **Supabase → SQL editor:** run the last block of `supabase/schema.sql` ("Telegram"). It adds `profiles.telegram_id`.
