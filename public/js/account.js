@@ -1774,7 +1774,7 @@
           <tr><th scope="row">Agent</th><td>${c.enabled ? (c.available ? "On" : "On, but not running: the site has no AI key") : "Off: messages are only relayed to you"}</td></tr>
           <tr><th scope="row">Problems go to</th><td>${c.sheet ? "your Google Sheet" : "your Telegram chat (the Google Sheet is not set up yet)"}</td></tr>
           <tr><th scope="row">Model</th><td><code>${esc(c.model)}</code></td></tr>
-          <tr><th scope="row">Fallback</th><td>${c.fallback ? `<code>${esc(c.fallback)}</code> (used if the model fails or is removed)` : `<span class="muted-text">none: set SUPPORT_AI_FALLBACK</span>`}</td></tr>
+          <tr><th scope="row">If it fails</th><td>${c.fallbacks.length ? `${c.fallbacks.map((m) => `<code>${esc(m)}</code>`).join(" → ")} (tried in this order if the model fails or is removed)` : `<span class="muted-text">no second try (SUPPORT_AI_FALLBACK=none)</span>`}</td></tr>
           <tr><th scope="row">Limits</th><td>${esc(c.perUserPerDay)} answers per student a day · ${esc(c.perDay)} a day in all · $${esc(c.dayBudget)} a day</td></tr>
           <tr><th scope="row">Spent today</th><td>$${esc(c.spentToday)}</td></tr>
         </tbody></table></div>
