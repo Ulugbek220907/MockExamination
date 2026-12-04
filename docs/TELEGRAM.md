@@ -51,7 +51,8 @@ Photos and voice messages: the agent asks the student to write it as text (a pho
 If a student asks whether it's a bot, it says honestly it's TestDay's virtual assistant and the team reads every
 problem.
 
-- **Settings on Render:** `SUPPORT_AI` (on by default; `off` = the old relay to your Telegram), `SUPPORT_AI_MODEL`
+- **Settings on Render:** `SUPPORT_AI` (on by default; `off` = the old relay to your Telegram), `SUPPORT_AI_FALLBACK`
+  (a second model, tried when the main one fails or is removed), `SUPPORT_AI_MODEL`
   (default `google/gemini-3.1-flash-lite`, chosen after comparing: the 3B–9B models wrote unnatural Uzbek; compare in **Admin → Support AI**), `SUPPORT_ISSUES_URL`, `SUPPORT_ISSUES_SECRET`.
 - **Limits:** `SUPPORT_AI_PER_USER_PER_DAY` (10 answers per student), `SUPPORT_AI_PER_DAY` (300 in all),
   `SUPPORT_AI_USD_PER_DAY` ($0.20, at most about $6 a month). Past a limit (or if the AI fails) the student gets

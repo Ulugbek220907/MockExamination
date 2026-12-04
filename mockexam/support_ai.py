@@ -30,12 +30,18 @@ log = logging.getLogger("mockexam.support_ai")
 # broken Uzbek, invented links or answered Uzbek in Russian; Gemini 3.1 Flash-Lite was right and natural every time,
 # for about $0.0005 a reply.
 DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
+# Shown in Admin → Support AI to compare (the first 8 are ticked); any other model ID can be typed there too.
 CANDIDATES = [
     "google/gemini-3.1-flash-lite",
-    "qwen/qwen3.5-9b",
-    "meta-llama/llama-3.1-8b-instruct",
-    "mistralai/ministral-8b-2512",
-    "google/gemma-3-12b-it",
+    "google/gemma-3-27b-it",
+    "google/gemma-4-31b-it",
+    "google/gemma-4-26b-a4b-it",
+    "anthropic/claude-haiku-5.5",
+    "openai/gpt-5.6-luna",
+    "deepseek/deepseek-v4.1-flash",
+    "qwen/qwen3.5-27b",
+    "mistralai/mistral-small-2603",
+    "google/gemini-2.5-flash-lite",
 ]
 MAX_QUESTION = 800
 MAX_REPLY = 700
@@ -52,6 +58,13 @@ def enabled():
 
 def model():
     return _env("SUPPORT_AI_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+
+
+def fallback():
+    """SUPPORT_AI_FALLBACK: tried when the main model fails or has been removed, so a student is never left without an
+    answer. Empty: no second try."""
+    value = _env("SUPPORT_AI_FALLBACK")
+    return value if value and value != model() else None
 
 
 def available():
@@ -312,11 +325,19 @@ def answer(question, model_id=None, past=None, name=None):
         context = "The conversation so far (oldest first):\n" + "\n".join(lines) + "\n\n"
     who = f"The student's Telegram name: {str(name)[:40]}\n" if name else ""
     started = time.monotonic()
-    data, meta = ai.complete_json_with(model_id or model(), system_prompt(),
-                                       f"{who}{context}Reply in: {reply_language(text)}\n"
-                                       f"The new message:\n{opening}\n{safe}\n{closing}",
-                                       SCHEMA, "support_reply", max_tokens=1000, reasoning="off", timeout=40,
-                                       attempts=2)
+    content = f"{who}{context}Reply in: {reply_language(text)}\nThe new message:\n{opening}\n{safe}\n{closing}"
+
+    def ask(model_name):
+        return ai.complete_json_with(model_name, system_prompt(), content, SCHEMA, "support_reply", max_tokens=1000,
+                                     reasoning="off", timeout=40, attempts=2)
+    try:
+        data, meta = ask(model_id or model())
+    except ai.AiError as e:
+        second = None if model_id else fallback()     # the comparison page tries exactly the model it was given
+        if not second:
+            raise
+        log.warning("Support AI: %s failed (%s); trying %s", model(), e, second)
+        data, meta = ask(second)
     _add_cost(meta.get("cost"))
     reply = _clean_reply(data.get("reply"))
     category = data.get("category") if data.get("category") in CATEGORIES else "other"

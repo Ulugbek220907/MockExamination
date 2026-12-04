@@ -3737,6 +3737,26 @@ class TelegramTests(AccountApiBase):
             support_ai.answer("Нархи қанча?")
         self.assertIn("Reply in: Uzbek in Cyrillic letters", call.call_args[0][2])
 
+    def test_support_fallback_model(self):
+        raw = {"reply": "Salom!", "escalate": False, "category": "none", "summary": "", "language": "uz"}
+        tried = []
+
+        def fake(model_name, *a, **k):
+            tried.append(model_name)
+            if model_name == "google/gemini-3.1-flash-lite":
+                raise ai.AiError("This model was removed", retryable=False)
+            return raw, {"model": model_name, "cost": 0.0001}
+        with mock.patch.object(ai, "complete_json_with", fake):
+            with self.assertRaises(ai.AiError):                       # no fallback set: the error goes up
+                support_ai.answer("Salom")
+            with mock.patch.dict(os.environ, {"SUPPORT_AI_FALLBACK": "google/gemma-3-27b-it"}):
+                r = support_ai.answer("Salom")
+                self.assertEqual(r["model"], "google/gemma-3-27b-it")
+                tried.clear()
+                with self.assertRaises(ai.AiError):                   # the comparison page never switches models
+                    support_ai.answer("Salom", "google/gemini-3.1-flash-lite")
+                self.assertEqual(tried, ["google/gemini-3.1-flash-lite"])
+
     def test_support_sheet_posts_with_the_secret(self):
         sent = {}
 

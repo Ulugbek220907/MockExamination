@@ -1492,3 +1492,5 @@ body.signed-in .site-links [data-nav="about"], body.signed-in .site-links [data-
 .sai-models { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 14px; }
 .sai-models label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
 .sai-answer { white-space: pre-wrap; min-width: 18rem; }
+.sai-other { display: block; margin: 0 0 6px; font-size: 0.9rem; }
+.sai-other input { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
