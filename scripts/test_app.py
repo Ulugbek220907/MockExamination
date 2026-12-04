@@ -3728,7 +3728,7 @@ class TelegramTests(AccountApiBase):
         self.assertIn("https://www.testday.uz/#/account", cleaned)
         self.assertIn("https://www.testday.uz/en/ielts-band-score-calculator", cleaned)
         self.assertNotIn("](", cleaned)
-        self.assertEqual(support_ai.DEFAULT_MODEL, "google/gemini-3.1-flash-lite")
+        self.assertEqual(support_ai.DEFAULT_MODEL, "deepseek/deepseek-v4.1-flash")
         prompt = support_ai.system_prompt()
         self.assertIn(f"{billing.PLAN_PRICES['full'][1][0]:,}".replace(",", " ") + " сўм", prompt)  # examples use live prices
         self.assertNotIn("Madina", prompt)
@@ -3736,6 +3736,34 @@ class TelegramTests(AccountApiBase):
         with mock.patch.object(ai, "complete_json_with", return_value=(raw, {"model": "m", "cost": 0.0001})) as call:
             support_ai.answer("Нархи қанча?")
         self.assertIn("Reply in: Uzbek in Cyrillic letters", call.call_args[0][2])
+
+    def test_support_fallback_models(self):
+        raw = {"reply": "Salom!", "escalate": False, "category": "none", "summary": "", "language": "uz"}
+        tried, broken = [], {"deepseek/deepseek-v4.1-flash", "google/gemini-3.1-flash-lite"}
+
+        def fake(model_name, *a, **k):
+            tried.append(model_name)
+            if model_name in broken:
+                raise ai.AiError("This model was removed", retryable=False)
+            return raw, {"model": model_name, "cost": 0.0001}
+        with mock.patch.object(ai, "complete_json_with", fake), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SUPPORT_AI_MODEL", None); os.environ.pop("SUPPORT_AI_FALLBACK", None)
+            # The owner's order: DeepSeek, then Gemini 3.1 Flash-Lite, then Gemma 3 27B.
+            self.assertEqual(support_ai.model(), "deepseek/deepseek-v4.1-flash")
+            self.assertEqual(support_ai.fallbacks(), ["google/gemini-3.1-flash-lite", "google/gemma-3-27b-it"])
+            r = support_ai.answer("Salom")
+            self.assertEqual(r["model"], "google/gemma-3-27b-it")
+            self.assertEqual(tried, ["deepseek/deepseek-v4.1-flash", "google/gemini-3.1-flash-lite", "google/gemma-3-27b-it"])
+            tried.clear()
+            with self.assertRaises(ai.AiError):                       # the comparison page never switches models
+                support_ai.answer("Salom", "deepseek/deepseek-v4.1-flash")
+            self.assertEqual(tried, ["deepseek/deepseek-v4.1-flash"])
+            with mock.patch.dict(os.environ, {"SUPPORT_AI_FALLBACK": "none"}):
+                self.assertEqual(support_ai.fallbacks(), [])
+                with self.assertRaises(ai.AiError):
+                    support_ai.answer("Salom")
+            with mock.patch.dict(os.environ, {"SUPPORT_AI_FALLBACK": "a/one, b/two a/one"}):
+                self.assertEqual(support_ai.fallbacks(), ["a/one", "b/two"])
 
     def test_support_sheet_posts_with_the_secret(self):
         sent = {}
@@ -3761,7 +3789,8 @@ class TelegramTests(AccountApiBase):
         student, _ = self.login("sai.student@example.com")
         self.assertEqual(self.call("GET", "/api/admin/support-ai", cookie=student)[0].code, 403)
         info = self.call("GET", "/api/admin/support-ai", cookie=owner)[1]
-        self.assertIn("google/gemini-3.1-flash-lite", info["candidates"])
+        self.assertIn("deepseek/deepseek-v4.1-flash", info["candidates"])
+        self.assertEqual(info["fallbacks"], ["google/gemini-3.1-flash-lite", "google/gemma-3-27b-it"])
         self.assertIn("sheet", info)
 
         def fake(question, model_id=None, past=None, name=None):

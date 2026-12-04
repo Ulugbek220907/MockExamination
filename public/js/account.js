@@ -1774,6 +1774,7 @@
           <tr><th scope="row">Agent</th><td>${c.enabled ? (c.available ? "On" : "On, but not running: the site has no AI key") : "Off: messages are only relayed to you"}</td></tr>
           <tr><th scope="row">Problems go to</th><td>${c.sheet ? "your Google Sheet" : "your Telegram chat (the Google Sheet is not set up yet)"}</td></tr>
           <tr><th scope="row">Model</th><td><code>${esc(c.model)}</code></td></tr>
+          <tr><th scope="row">If it fails</th><td>${c.fallbacks.length ? `${c.fallbacks.map((m) => `<code>${esc(m)}</code>`).join(" → ")} (tried in this order if the model fails or is removed)` : `<span class="muted-text">no second try (SUPPORT_AI_FALLBACK=none)</span>`}</td></tr>
           <tr><th scope="row">Limits</th><td>${esc(c.perUserPerDay)} answers per student a day · ${esc(c.perDay)} a day in all · $${esc(c.dayBudget)} a day</td></tr>
           <tr><th scope="row">Spent today</th><td>$${esc(c.spentToday)}</td></tr>
         </tbody></table></div>
@@ -1781,14 +1782,18 @@
         <p class="muted-text small-text">Write a question the way a student would (Uzbek, Russian or English). Each model answers it from the same facts; each answer costs a fraction of a cent.</p>
         <form id="sai-form" class="sai-form">
           <textarea id="sai-q" rows="3" maxlength="800" placeholder="Masalan: Speaking testni qanday topshiraman? Narxi qancha?"></textarea>
-          <div class="sai-models">${c.candidates.map((m) => `<label><input type="checkbox" value="${esc(m)}" ${m === c.model || /gemma-3-12b|gemini-3.1-flash-lite/.test(m) ? "checked" : ""}> <code>${esc(m)}</code></label>`).join("")}</div>
+          <div class="sai-models">${c.candidates.map((m, i) => `<label><input type="checkbox" value="${esc(m)}" ${i < 8 ? "checked" : ""}> <code>${esc(m)}</code></label>`).join("")}</div>
+          <label class="sai-other">Other model IDs (from openrouter.ai/models, separated by spaces) <input id="sai-other" type="text" placeholder="e.g. google/gemma-3-27b-it"></label>
+          <p class="muted-text small-text">Up to 8 models at a time.</p>
           <button type="submit" class="btn-primary">Compare</button> <span id="sai-status" class="muted-text" role="status"></span>
         </form>
         <div id="sai-results"></div>`;
       const form = body.querySelector("#sai-form");
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const models = [...form.querySelectorAll("input:checked")].map((i) => i.value);
+        const models = [...form.querySelectorAll(".sai-models input:checked")].map((i) => i.value)
+          .concat(body.querySelector("#sai-other").value.split(/[\s,]+/).filter(Boolean));
+        if (models.length > 8) { body.querySelector("#sai-status").textContent = `${models.length} models chosen: untick some (8 at most).`; return; }
         const status = body.querySelector("#sai-status");
         status.textContent = "Asking…";
         try {

@@ -897,7 +897,8 @@ class AdminSupportAiHandler(AdminHandler):
 
     async def get(self):
         await self.require_admin()
-        self.send_json({"enabled": support_ai.enabled(), "model": support_ai.model(), "available": support_ai.available(),
+        self.send_json({"enabled": support_ai.enabled(), "model": support_ai.model(), "fallbacks": support_ai.fallbacks(),
+                        "available": support_ai.available(),
                         "sheet": support_ai.sheet_configured(),
                         "candidates": support_ai.CANDIDATES, "spentToday": round(support_ai.spent_today(), 5),
                         "dayBudget": support_ai._day_budget(), "perUserPerDay": guard._int_env("SUPPORT_AI_PER_USER_PER_DAY", 10),

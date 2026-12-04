@@ -29,13 +29,23 @@ log = logging.getLogger("mockexam.support_ai")
 # Chosen on 4 December 2026 from the owner's comparison (Admin → Support AI): the small 3B–9B models wrote unnatural or
 # broken Uzbek, invented links or answered Uzbek in Russian; Gemini 3.1 Flash-Lite was right and natural every time,
 # for about $0.0005 a reply.
-DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
+# The owner's choice (4 December 2026): DeepSeek V4.1 Flash first (the cheapest), then Gemini 3.1 Flash-Lite (the best
+# in the owner's Uzbek test) and Gemma 3 27B if it fails or is removed. SUPPORT_AI_MODEL and SUPPORT_AI_FALLBACK
+# change them on Render.
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+DEFAULT_FALLBACKS = ["google/gemini-3.1-flash-lite", "google/gemma-3-27b-it"]
+# Shown in Admin → Support AI to compare (the first 8 are ticked); any other model ID can be typed there too.
 CANDIDATES = [
+    "deepseek/deepseek-v4.1-flash",
     "google/gemini-3.1-flash-lite",
-    "qwen/qwen3.5-9b",
-    "meta-llama/llama-3.1-8b-instruct",
-    "mistralai/ministral-8b-2512",
-    "google/gemma-3-12b-it",
+    "google/gemma-3-27b-it",
+    "google/gemma-4-31b-it",
+    "google/gemma-4-26b-a4b-it",
+    "anthropic/claude-haiku-5.5",
+    "openai/gpt-5.6-luna",
+    "qwen/qwen3.5-27b",
+    "mistralai/mistral-small-2603",
+    "google/gemini-2.5-flash-lite",
 ]
 MAX_QUESTION = 800
 MAX_REPLY = 700
@@ -52,6 +62,20 @@ def enabled():
 
 def model():
     return _env("SUPPORT_AI_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+
+
+def fallbacks():
+    """The models tried, in order, when the main one fails or has been removed, so a student is never left without an
+    answer: SUPPORT_AI_FALLBACK (model IDs separated by commas or spaces; "none" for no second try)."""
+    value = os.environ.get("SUPPORT_AI_FALLBACK")
+    names = DEFAULT_FALLBACKS if value is None or not value.strip() else re.split(r"[\s,]+", value.strip())
+    if [n.lower() for n in names] == ["none"]:
+        return []
+    out = []
+    for name in names:
+        if name and name != model() and name not in out:
+            out.append(name)
+    return out
 
 
 def available():
@@ -312,11 +336,21 @@ def answer(question, model_id=None, past=None, name=None):
         context = "The conversation so far (oldest first):\n" + "\n".join(lines) + "\n\n"
     who = f"The student's Telegram name: {str(name)[:40]}\n" if name else ""
     started = time.monotonic()
-    data, meta = ai.complete_json_with(model_id or model(), system_prompt(),
-                                       f"{who}{context}Reply in: {reply_language(text)}\n"
-                                       f"The new message:\n{opening}\n{safe}\n{closing}",
-                                       SCHEMA, "support_reply", max_tokens=1000, reasoning="off", timeout=40,
-                                       attempts=2)
+    content = f"{who}{context}Reply in: {reply_language(text)}\nThe new message:\n{opening}\n{safe}\n{closing}"
+
+    def ask(model_name):
+        return ai.complete_json_with(model_name, system_prompt(), content, SCHEMA, "support_reply", max_tokens=1000,
+                                     reasoning="off", timeout=30, attempts=2)
+    # The comparison page tries exactly the model it was given; the bot goes down the list until one answers.
+    order = [model_id] if model_id else [model()] + fallbacks()
+    for i, name in enumerate(order):
+        try:
+            data, meta = ask(name)
+            break
+        except ai.AiError as e:
+            if i == len(order) - 1:
+                raise
+            log.warning("Support AI: %s failed (%s); trying %s", name, e, order[i + 1])
     _add_cost(meta.get("cost"))
     reply = _clean_reply(data.get("reply"))
     category = data.get("category") if data.get("category") in CATEGORIES else "other"
