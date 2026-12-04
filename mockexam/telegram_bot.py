@@ -620,6 +620,26 @@ def support_ai_reply(student_id, lang, text, header_id, mode):
         _remember(sent["message_id"], student_id)     # the owner can reply to this line too
 
 
+def support_try_text(r):
+    """How the owner sees a test answer from /ai."""
+    if r.get("error"):
+        return f"🤖 The AI failed: {r['error']}"
+    verdict = ("would hand it to you (a student would get \"we'll answer soon\")" if r["handoff"] or r["sensitive"]
+               else "would answer by itself in auto mode")
+    flags = " ⚠️ payment/order/complaint topic" if r["sensitive"] else ""
+    return (f"🤖 {r['model'].split('/')[-1]} · ${r['cost']:.5f} · {r['seconds']}s — {verdict}{flags}\n\n"
+            f"{r['reply'] or '(no answer)'}")
+
+
+def support_try(owner, question, reply_to=None):
+    try:
+        r = support_ai.answer(question)
+    except Exception as e:  # noqa: BLE001
+        r = {"error": str(e)[:200]}
+    quietly("support", "sendMessage", {"chat_id": owner, "text": support_try_text(r),
+                                       **({"reply_to_message_id": reply_to} if reply_to else {})})
+
+
 def support_callback(cb):
     """The owner's ✅ Send / 🗑 Skip on a draft. Only the owner's taps count."""
     owner = owner_chat()
@@ -662,6 +682,16 @@ def handle_support(db, update):
     words = SUPPORT_WORDS[lang]
     text = str(msg.get("text") or "")
     if owner is not None and chat["id"] == owner:
+        # "/ai <question>": the owner tries the AI helper as if a student had asked; nothing is sent to anyone else.
+        command, _, question = text.partition(" ")
+        if command.split("@")[0].lower() == "/ai":
+            if not question.strip():
+                call("support", "sendMessage", {"chat_id": owner, "text": "Write it like this: /ai Narxi qancha?"})
+            elif not support_ai.available():
+                call("support", "sendMessage", {"chat_id": owner, "text": "The AI helper is off (SUPPORT_AI=off, or the site has no AI key)."})
+            else:
+                run_later(lambda: support_try(owner, question.strip(), msg.get("message_id")))
+            return
         reply = msg.get("reply_to_message") or {}
         target = None
         with _threads_lock:

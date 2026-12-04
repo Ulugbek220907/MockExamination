@@ -52,6 +52,9 @@ Photos and voice messages always go to you only.
 - **Safety:** the student's message is marked as text to answer, never as instructions; a message that tries to
   instruct the model is flagged as sensitive; the answer may link only to testday.uz; it never asks for card
   numbers, passwords or codes; Markdown is removed and the length is capped.
+- **Try it yourself:** your own Telegram account is the owner, so your messages to the bot are treated as answers to
+  students. Write **`/ai <question>`** (e.g. `/ai Narxi qancha?`) to see what the AI would answer and whether it would
+  hand the message to you; nothing is sent to anyone else.
 - Drafts live in the server's memory: after a restart, old Send buttons say the draft is gone (just reply by hand).
 
 ## Setting it up

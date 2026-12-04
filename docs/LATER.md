@@ -2,6 +2,20 @@
 
 Ideas the owner wants kept, with what was found out about them. When asked "what's left?", suggest these. Newest first.
 
+## @testdayuzbot: what the student bot could become (discussed 4 December 2026, not decided)
+
+Telegram is where Uzbek students are; widgets are blocked for ordinary bots, but these work today:
+1. **Daily IELTS question as a Telegram quiz poll** (native quiz with the right answer and an explanation, from the
+   real Reading/Listening questions). No AI cost, builds a daily habit and streaks, and quiz polls work in **group
+   chats**: students add the bot to their class group and every quiz advertises TestDay. Best growth idea.
+2. **TestDay as a Telegram Mini App**: the whole site inside Telegram behind an "open tests" button, with Telegram
+   sign-in. Mini Apps are allowed for all bots. Almost no new content.
+3. **A Telegram-only plan, "Speaking in Telegram"**: a daily Part 2 cue card answered with a **voice message**, AI
+   feedback, a weekly limit, cheaper than the Speaking pass (e.g. 29 000–39 000 so'm). Risk: it can take buyers from
+   the Speaking pass. Research first: whether Payme / Click take payment inside Telegram (Telegram Payments) in
+   Uzbekistan.
+Suggested order: 1, then 2; 3 only after Speaking passes sell.
+
 ## TestDay as an app inside ChatGPT and Claude (MCP) — after Payme is live and the first sales come in
 
 Students already ask ChatGPT and Claude "how do I prepare for IELTS"; an app there puts TestDay inside that

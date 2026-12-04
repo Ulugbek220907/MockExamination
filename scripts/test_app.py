@@ -3673,6 +3673,19 @@ class TelegramTests(AccountApiBase):
         self.assertTrue(any("Tez orada javob beramiz" in t for t in to_student))
         self.assertTrue(any(p["chat_id"] == 900 and "Needs you" in p["text"] for p in self.said("sendMessage")))
 
+    def test_owner_tries_the_ai_with_a_command(self):
+        seen = self.ai_answer(reply="Narxi 39 000 so'mdan.")
+        with mock.patch.dict(os.environ, {"SUPPORT_AI": "draft"}):
+            self.hook("support", self.message(900, "/ai Narxi qancha?"))
+        self.assertEqual(seen, ["Narxi qancha?"])
+        answer = self.said("sendMessage")[-1]
+        self.assertEqual(answer["chat_id"], 900)
+        self.assertIn("39 000", answer["text"])
+        self.assertIn("would answer by itself", answer["text"])
+        self.assertEqual(self.said("copyMessage"), [])                  # nothing went to any student
+        self.hook("support", self.message(900, "/ai"))
+        self.assertIn("/ai Narxi qancha?", self.said("sendMessage")[-1]["text"])
+
     def test_support_ai_limits_and_media(self):
         seen = self.ai_answer()
         with mock.patch.dict(os.environ, {"SUPPORT_AI": "draft", "SUPPORT_AI_PER_USER_PER_DAY": "2"}):
