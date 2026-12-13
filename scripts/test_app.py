@@ -3570,6 +3570,9 @@ class TelegramTests(AccountApiBase):
         cookie, data = self.login("tg.student@example.com")
         self.assertTrue(data["user"]["telegram"]["available"])
         self.assertFalse(data["user"]["telegram"]["connected"])
+        self.assertTrue(data["user"]["telegram"]["soon"])        # hidden behind "Coming soon" until TELEGRAM_CONNECT=on
+        with mock.patch.dict(os.environ, {"TELEGRAM_CONNECT": "on"}):
+            self.assertFalse(self.call("GET", "/api/me", cookie=cookie)[1]["user"]["telegram"]["soon"])
         r, body = self.call("POST", "/api/telegram/link", {}, cookie=cookie)
         self.assertTrue(body["url"].startswith("https://t.me/testdayuzbot?start="))
         code = body["url"].split("start=")[1]

@@ -952,6 +952,17 @@
   function telegramCardHTML(u) {
     const tg = u.telegram || {};
     if (!tg.available) return "";
+    if (tg.soon && !tg.connected) {
+      return `
+          <div class="account-card is-soon" id="telegram-card">
+            <div class="soon-blur" aria-hidden="true">
+              <h2>${t("Telegram")}</h2>
+              <p>${t("Get your results, the band calculator and reminders before your exam in Telegram.")}</p>
+              <span class="btn-primary">${t("Connect Telegram")}</span>
+            </div>
+            <p class="soon-label">${t("Coming soon…")}</p>
+          </div>`;
+    }
     return `
           <div class="account-card" id="telegram-card">
             <h2>${t("Telegram")}</h2>
