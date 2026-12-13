@@ -3840,9 +3840,13 @@ class TelegramTests(AccountApiBase):
                     {"text": "a", "button_text": "Go", "button_url": "https://evil.example/"},
                     {"text": "a", "button_text": "Go"}, {"text": "a", "photo_url": "http://www.testday.uz/a.png"}):
             self.assertEqual(self.admin("/api/admin/telegram/post", bad).code, 400, bad)
+        # Another allowed channel; anything else is refused.
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "testdayofficial"}).code, 200)
+        self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayofficial")
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "@someone_else"}).code, 400)
         # "check" only checks.
         self.assertEqual(json.loads(self.admin("/api/admin/telegram/post", {"text": "abc", "check": True}).body)["length"], 3)
-        self.assertEqual(len(self.calls), before)
+        self.assertEqual(len(self.calls), before + 1)       # only the @testdayofficial post reached Telegram
 
     def group_message(self, text, reply_to=None, thread=None, sender=None, message_id=77):
         msg = {"message_id": message_id, "chat": {"id": -100500, "type": "supergroup"},

@@ -21,7 +21,9 @@ Two bots, both run by the website itself (Telegram sends updates to the site; no
   @testdaysupportbot. Other comments ("rahmat", "🔥") get a 👍. The same AI limits apply as for support.
 - **The log.** `GET /api/admin/telegram/comments?hours=24` lists recent comments and the bot's replies (kept in memory;
   a deploy clears it). The daily report reads it.
-- **Settings on Render:** `TELEGRAM_CHANNEL` (default `@testdayuz`).
+- **Settings on Render:** `TELEGRAM_CHANNEL` (default `@testdayuz`); `TELEGRAM_EXTRA_CHANNELS` (comma separated,
+  default `@testdayofficial`): other channels a post may name with `"channel"`. Comments are answered under the main
+  channel's posts.
 
 **Setup (once, about 3 minutes, in the Telegram app):**
 1. Channel @testdayuz → **Manage channel** (or Edit) → **Administrators** → **Add admin** → search `@testdayuzbot` →

@@ -40,6 +40,30 @@ def channel():
     return value if value.lstrip("-").isdigit() or value.startswith("@") else "@" + value
 
 
+def _as_channel(value):
+    value = str(value or "").strip()
+    return value if value.lstrip("-").isdigit() or value.startswith("@") else "@" + value
+
+
+def channels():
+    """Channels the bot may post to: TELEGRAM_CHANNEL and TELEGRAM_EXTRA_CHANNELS (comma separated; default
+    @testdayofficial). Comments are answered only under the main channel's posts."""
+    extra = os.environ.get("TELEGRAM_EXTRA_CHANNELS", "@testdayofficial")
+    out = [channel()] + [_as_channel(c) for c in extra.split(",") if c.strip()]
+    return list(dict.fromkeys(c.lower() if c.startswith("@") else c for c in out))
+
+
+def pick_channel(value):
+    """The channel a post goes to: the main one by default, or another allowed one; PostError otherwise."""
+    if not value:
+        return channel()
+    wanted = _as_channel(value)
+    wanted = wanted.lower() if wanted.startswith("@") else wanted
+    if wanted not in channels():
+        raise PostError(f"The bot may post only to {', '.join(channels())}.")
+    return wanted
+
+
 def _is_our_channel(chat):
     chat = chat or {}
     ours = channel()
@@ -83,13 +107,13 @@ def check_post(body):
         if not _ALLOWED_BUTTON.match(url):
             raise PostError("button_url must be a testday.uz or t.me address.")
         button = {"text": label, "url": url}
-    return {"text": text, "photo_url": photo, "button": button}
+    return {"text": text, "photo_url": photo, "button": button, "channel": pick_channel(body.get("channel"))}
 
 
 def post(call, body):
     """Puts one checked post into the channel through `call(bot, method, payload)`. Returns {"message_id", "link"}."""
     p = check_post(body)
-    payload = {"chat_id": channel()}
+    payload = {"chat_id": p["channel"]}
     if p["button"]:
         payload["reply_markup"] = {"inline_keyboard": [[p["button"]]]}
     if p["photo_url"]:
@@ -98,20 +122,24 @@ def post(call, body):
         sent = call("student", "sendMessage", {**payload, "text": p["text"],
                                                "link_preview_options": {"is_disabled": not p["button"]}})
     message_id = (sent or {}).get("message_id")
-    ours = channel()
+    ours = p["channel"]
     link = f"https://t.me/{ours[1:]}/{message_id}" if message_id and ours.startswith("@") else None
     log.info("Telegram channel: posted message %s", message_id)
     return {"message_id": message_id, "link": link}
 
 
-def status(call):
+def status(call, which=None):
     """Whether the bot can post: the channel's subscriber count and the bot's rights there."""
-    out = {"channel": channel(), "subscribers": None, "bot_is_admin": False, "can_post": False,
+    try:
+        target = pick_channel(which)
+    except PostError as e:
+        return {"channel": which, "problem": str(e)}
+    out = {"channel": target, "channels": channels(), "subscribers": None, "bot_is_admin": False, "can_post": False,
            "discussion_groups_seen": len(_groups)}
     try:
-        out["subscribers"] = call("student", "getChatMemberCount", {"chat_id": channel()})
+        out["subscribers"] = call("student", "getChatMemberCount", {"chat_id": target})
         me = call("student", "getMe", {})
-        member = call("student", "getChatMember", {"chat_id": channel(), "user_id": me["id"]})
+        member = call("student", "getChatMember", {"chat_id": target, "user_id": me["id"]})
         out["bot_is_admin"] = member.get("status") in ("administrator", "creator")
         out["can_post"] = member.get("status") == "creator" or bool(member.get("can_post_messages"))
     except Exception as e:  # noqa: BLE001 — the status says what failed instead
