@@ -34,6 +34,7 @@ import threading
 
 from . import accounts
 from .db import iso, now, parse_time
+from .dbcache import gather
 
 log = logging.getLogger("mockexam.ai_usage")
 
@@ -274,13 +275,30 @@ def summary(db, days=30, at=None):
     """For the admin page: what the AI examiner cost in the last `days`, per paper, with the people who used it most."""
     at = at or now()
     since = iso(at - datetime.timedelta(days=days))
+    papers = (("writing", "writing_submissions", {}, "assessment"), ("speaking", "speaking_submissions", {"mode": "ai"}, "ai_review"))
+
+    def jobs_of(table, where, blob):
+        # Only the columns counted here: the scripts, transcripts and analyses are most of each row's size.
+        return db.select(table, {**where, "created_at": ("gte", since)}, order=[("created_at", "desc")], limit=3000,
+                         columns=["user_id", blob, "created_at"])
+
+    def stored():
+        # Recordings kept now (finished tests' recordings are deleted after SPEAKING_KEEP_DAYS): the free database plan
+        # holds 1 GB of files, so this is the number that says when to move to a paid plan.
+        try:
+            recs = db.select("recordings", {"created_at": ("gte", since)}, limit=50000, columns=["size"])
+            return round(sum(int(r.get("size") or 0) for r in recs) / (1024 * 1024), 1)
+        except Exception:  # noqa: BLE001 - the page still shows the rest
+            return None
+
+    # The three reads are independent: side by side they take one round trip to the database instead of three.
+    writing_rows, speaking_rows, stored_mb = gather(*[lambda t=t, w=w, b=b: jobs_of(t, w, b) for _, t, w, b in papers], stored)
     out, people = {}, {}
-    for module, table, where in (("writing", "writing_submissions", {}), ("speaking", "speaking_submissions", {"mode": "ai"})):
-        rows = db.select(table, {**where, "created_at": ("gte", since)}, order=[("created_at", "desc")], limit=3000)
-        jobs = [r for r in rows if (r.get("assessment") if module == "writing" else r.get("ai_review"))]
+    for (module, _, _, blob), rows in zip(papers, (writing_rows, speaking_rows)):
+        jobs = [r for r in rows if r.get(blob)]
         costs = [job_cost(module, r) for r in jobs]
         known = [c for c in costs if c > 0]
-        free = sum(1 for r in jobs if ((r.get("assessment") or r.get("ai_review") or {}).get("usage") or {}).get("tier") == "free")
+        free = sum(1 for r in jobs if ((r.get(blob) or {}).get("usage") or {}).get("tier") == "free")
         out[module] = {"jobs": len(jobs), "withCost": len(known), "cost": round(sum(known), 4),
                        "average": round(sum(known) / len(known), 4) if known else None, "free": free}
         for r, c in zip(jobs, costs):
@@ -290,12 +308,5 @@ def summary(db, days=30, at=None):
                 p[module] += 1
                 p["cost"] = round(p["cost"] + c, 4)
     top = sorted(people.values(), key=lambda p: (-p["cost"], -(p["writing"] + p["speaking"])))[:15]
-    # Recordings kept now (finished tests' recordings are deleted after SPEAKING_KEEP_DAYS): the free database plan
-    # holds 1 GB of files, so this is the number that says when to move to a paid plan.
-    try:
-        recs = db.select("recordings", {"created_at": ("gte", since)}, limit=50000)
-        stored_mb = round(sum(int(r.get("size") or 0) for r in recs) / (1024 * 1024), 1)
-    except Exception:  # noqa: BLE001 - the page still shows the rest
-        stored_mb = None
     return {"days": days, "modules": out, "top": top, "freeToday": FREE_BUDGET.snapshot(), "freePerDay": free_per_day(),
             "allowances": allowances(), "recordingsMB": stored_mb}

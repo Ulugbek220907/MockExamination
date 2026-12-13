@@ -1360,6 +1360,50 @@ body:not(.in-exam) .modal-close:hover { background: var(--ground); color: var(--
 .admin-kpi { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .admin-kpi-val { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .admin-kpi-lbl { font-size: var(--t-small); color: var(--muted); }
+.admin-kpi .tile-delta { font-size: var(--t-small); font-weight: 650; }
+.admin-kpi .tile-delta.is-up { color: var(--ok); }
+.admin-kpi .tile-delta.is-down { color: var(--bad); }
+.admin-kpi .tile-delta.is-flat { color: var(--muted); font-weight: 500; }
+.admin-kpi .tile-delta .muted-text { font-weight: 500; }
+
+/* Admin → Growth */
+.growth-notes { list-style: none; margin: 8px 0 20px; padding: 0; display: grid; gap: 8px; }
+.growth-notes li { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 14px; line-height: 1.5; }
+.growth-tag { display: inline-block; font-size: 0.72rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--ink-2); background: var(--field); border-radius: var(--radius-sm); padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
+.growth-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 8px 28px; margin-bottom: 28px; }
+.growth-sub { font-size: 0.9rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.growth-kpis { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.growth-list { margin: 0; padding-left: 1.4em; }
+.growth-list li { padding: 5px 0; border-bottom: 1px solid var(--rule-soft); }
+.growth-list li strong { float: right; font-variant-numeric: tabular-nums; }
+.growth-posts td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.growth-posts td.growth-post { white-space: normal; min-width: 220px; max-width: 340px; }
+.growth-best { color: var(--ink); }
+.growth-comments { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.growth-comments li { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 14px; }
+.growth-comments p { margin: 4px 0 0; }
+.growth-problems { margin-top: 10px; font-size: var(--t-small); color: var(--muted); }
+
+.gchart { margin: 12px 0 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius-lg); padding: 14px 16px 10px; }
+.gchart-title { font-size: 0.92rem; font-weight: 650; color: var(--ink-2); }
+.gchart-plot { position: relative; height: 150px; margin: 20px 0 26px; }
+.gchart-max, .gchart-zero { position: absolute; left: 0; width: 32px; text-align: right; font-size: 12px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gchart-max { top: -6px; }
+.gchart-zero { bottom: -6px; }
+.gchart-cols { position: absolute; inset: 0 0 0 40px; display: flex; align-items: flex-end; gap: 2px;
+  border-bottom: 1px solid var(--edge); background: linear-gradient(var(--rule-soft), var(--rule-soft)) top / 100% 1px no-repeat; }
+.gchart-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; }
+.gchart-col:hover { background: var(--field); }
+.gchart-col:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.gchart-bar { display: block; width: min(70%, 26px); background: var(--series-1); border-radius: 4px 4px 0 0; }
+.gchart-val { position: absolute; left: 50%; transform: translate(-50%, -4px); font-size: 12px; font-weight: 650; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gchart-x { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.gchart-tip { position: absolute; bottom: calc(100% + 6px); left: 0; max-width: min(320px, 100%); background: var(--paper); border: 1px solid var(--rule);
+  border-radius: var(--radius); box-shadow: var(--shadow-pop); padding: 6px 10px; font-size: 0.82rem; color: var(--ink-2); pointer-events: none; z-index: 2; }
+.gchart-table { margin-top: 2px; }
+@media (max-width: 600px) { .gchart-x-odd { display: none; } }
+.gchart-table summary { font-size: 0.88rem; color: var(--ink); cursor: pointer; }
 /* Question-type names are longer than "Test 12": give them the wide column and a smaller size. */
 .practice-row .test-row-name { font-size: clamp(1.2rem, 1rem + 0.7vw, 1.6rem); }
 @media (min-width: 720px) {

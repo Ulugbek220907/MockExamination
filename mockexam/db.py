@@ -245,6 +245,17 @@ def parse_time(value):
     return dt if dt.tzinfo else dt.replace(tzinfo=datetime.timezone.utc)
 
 
+def _columns(columns):
+    """The column list of a select ("*" for all), each name checked: it goes into SQL and URLs."""
+    if not columns:
+        return None
+    cols = list(columns)
+    for c in cols:
+        if not str(c).replace("_", "").isalnum():
+            raise DbError(f"bad column {c!r}")
+    return cols
+
+
 def _check_table(table):
     if table not in ALLOWED_TABLES:
         raise DbError(f"unknown table {table!r}")
@@ -348,10 +359,13 @@ class SqliteDb:
                 params.append(value)
         return (" WHERE " + " AND ".join(parts)) if parts else "", params
 
-    def select(self, table, where=None, order=None, limit=None):
+    def select(self, table, where=None, order=None, limit=None, columns=None, offset=None):
+        """Rows matching `where`; `columns` limits what comes back, `offset` skips rows (for reading page by page)."""
         _check_table(table)
         sql_where, params = self._where_sql(table, where)
-        sql = f'SELECT * FROM "{table}"{sql_where}'
+        cols = _columns(columns)
+        picked = ", ".join(f'"{c}"' for c in cols) if cols else "*"
+        sql = f'SELECT {picked} FROM "{table}"{sql_where}'
         if order:
             for c, d in order:
                 if not str(c).replace("_", "").isalnum():
@@ -359,6 +373,8 @@ class SqliteDb:
             sql += " ORDER BY " + ", ".join(f'"{c}" {"DESC" if str(d).lower() == "desc" else "ASC"}' for c, d in order)
         if limit:
             sql += f" LIMIT {int(limit)}"
+        if offset:
+            sql += f"{'' if limit else ' LIMIT -1'} OFFSET {int(offset)}"
         with self.lock:
             conn = self._connect()
             try:
@@ -559,8 +575,14 @@ class RestDb:
         except urllib.error.URLError as e:
             raise DbError(f"{method} {table} failed: {e.reason}") from e
 
-    def select(self, table, where=None, order=None, limit=None):
-        return self._request("GET", table, self._query(where, order, limit, [("select", "*")]))
+    def select(self, table, where=None, order=None, limit=None, columns=None, offset=None):
+        """Rows matching `where`; `columns` limits what comes back, `offset` skips rows. Supabase sends at most
+        1 000 rows per request whatever the limit: read more page by page with `offset`."""
+        cols = _columns(columns)
+        extra = [("select", ",".join(cols) if cols else "*")]
+        if offset:
+            extra.append(("offset", str(int(offset))))
+        return self._request("GET", table, self._query(where, order, limit, extra))
 
     def ping_request(self):
         """The cheapest authorised request (one test id), used to keep connections open."""

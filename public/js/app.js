@@ -50,7 +50,7 @@
       const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
       if (U.store.get("testday:visitDay") !== day) {
         U.store.set("testday:visitDay", day);
-        U.track("visit");
+        U.track("visit", { detail: U.visitSource() });
       }
       document.addEventListener("click", (e) => {
         const el = e.target.closest("[data-track]");

@@ -9,7 +9,15 @@ written here: they live only on Render and in the Claude environment's network s
   (`python3 -m pytest -q scripts/test_app.py`).
 - Render services: **`testday`** (the website, deployed from `main`) and **`testday-social`** (the auto-poster,
   `social-poster/`). Do not confuse them: `ADMIN_TOKEN` belongs to `testday`.
-- Admin API (GET, `Authorization: Bearer <ADMIN_TOKEN>`): `/api/admin/stats` (funnel 7/30 days, revenue),
+- Admin page opens on **Growth** (`/api/admin/growth`, `mockexam/growth.py`): what works (plain notes), the site's
+  funnel per day and by source, papers and tests started most, Instagram (server-side with `INSTAGRAM_TOKEN` on
+  Render, `mockexam/instagram.py`), Telegram subscribers and comments. Parts are kept 2/5/10 minutes and refreshed in
+  the background; `?refresh=1` reads everything again. Admin tabs draw from data kept in the browser and refresh
+  behind it, so switching tabs is instant.
+- Visit sources: each visit records where it came from (`?utm_source=`/`?src=` in the link, the Instagram/Facebook/
+  Telegram in-app browser, or the referring site). Links we share should say where they are from:
+  `https://testday.uz/?src=tg` in Telegram posts, `https://testday.uz/?src=ig` in the Instagram bio.
+- Admin API (GET, `Authorization: Bearer <ADMIN_TOKEN>`): `/api/admin/growth`, `/api/admin/stats` (funnel 7/30 days, revenue),
   `/api/admin/orders?status=awaiting_confirmation`, `/api/admin/feedback`, `/api/admin/ai-usage`,
   `/api/admin/telegram/comments?hours=24`, `/api/admin/telegram/post` (GET: can the bot post; POST: post).
 
@@ -18,13 +26,17 @@ written here: they live only on Render and in the Claude environment's network s
   answers comments under @testdayuz posts with the support AI; money/account problems go to the owner.
 - @testdaysupportbot: the support agent for students.
 - Account page "Connect Telegram" works but is hidden behind "Coming soon" until `TELEGRAM_CONNECT=on` on Render.
-- Post style the owner wants: plain text with a link in the text, **no buttons**.
+- Post style the owner wants: plain text with a link in the text, **no buttons**. Use `https://testday.uz/?src=tg`
+  so the Growth page counts the visits from Telegram.
 
 ## Instagram @testdayuz
 - Graph API through Facebook Login: `https://graph.facebook.com/v21.0/17841410163335240` (the Instagram business
   account id), `/media`, `/<media-id>/insights` (views, reach, saved, shares, ig_reels_avg_watch_time in ms).
 - The token is an `EAA…` system-user token (does not expire) saved as a Claude network secret for
-  `graph.facebook.com`. Permissions include instagram_manage_insights. No Facebook Page is linked.
+  `graph.facebook.com`, and as `INSTAGRAM_TOKEN` on Render service `testday` (for Admin → Growth). Permissions
+  include instagram_manage_insights. No Facebook Page is linked. Account totals that work:
+  `/insights?metric=reach,views,profile_views,website_clicks,accounts_engaged&period=day&metric_type=total_value&since=&until=`
+  and `metric=follower_count&period=day` (new followers per day, last 30 days).
 - Best reel so far: Listening map labelling (12 Dec 2026): 12,497 views, 9,945 reach, 271 saves.
 
 ## Claude environment "Ielt" (cloud)

@@ -50,7 +50,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
+from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -856,7 +856,7 @@ def _emails_for(db, user_ids):
     ids = list({u for u in user_ids if u})
     if not ids:
         return {}
-    return {p["id"]: p["email"] for p in db.select("profiles", {"id": ("in", ids)}, limit=len(ids))}
+    return {p["id"]: p["email"] for p in db.select("profiles", {"id": ("in", ids)}, limit=len(ids), columns=["id", "email"])}
 
 
 class AdminClickHandler(AdminHandler):
@@ -1020,6 +1020,16 @@ class AdminTelegramCommentsHandler(AdminHandler):
         self.send_json({"hours": hours, "comments": telegram_channel.recent(hours)})
 
 
+class AdminGrowthHandler(AdminHandler):
+    """Admin → Growth: the site's funnel per day and by source, the Telegram channels and Instagram, with notes on what
+    works. Each part is kept for a few minutes and refreshed behind the page; ?refresh=1 reads everything again."""
+
+    async def get(self):
+        await self.require_admin()
+        force = self.get_query_argument("refresh", "") == "1"
+        self.send_json(await in_thread(growth.build, self.db, telegram_bot.call, force))
+
+
 class AdminAiUsageHandler(AdminHandler):
     """Admin → AI: jobs and their cost per paper in the last 30 days, and the people who used the AI examiner most."""
 
@@ -1028,8 +1038,9 @@ class AdminAiUsageHandler(AdminHandler):
         data = await in_thread(ai_usage.summary, self.db)
         ids = [p["userId"] for p in data["top"]]
         if ids:
-            profiles = await in_thread(lambda: self.db.select("profiles", {"id": ("in", ids)}, limit=len(ids)))
-            plans = await in_thread(accounts.plan_statuses, self.db, ids)
+            profiles, plans = await asyncio.gather(  # independent reads, side by side
+                in_thread(lambda: self.db.select("profiles", {"id": ("in", ids)}, limit=len(ids), columns=["id", "email"])),
+                in_thread(accounts.plan_statuses, self.db, ids))
             emails = {p["id"]: p.get("email") for p in profiles}
             for p in data["top"]:
                 p["email"] = emails.get(p["userId"])
@@ -1216,6 +1227,7 @@ def routes():
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
         (r"/api/admin/telegram/post", AdminTelegramPostHandler),
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
+        (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/telegram/link", TelegramLinkHandler),
         (r"/api/telegram/hook/(student|support)", TelegramHookHandler),
         (r"/api/admin/orders", AdminOrdersHandler),
