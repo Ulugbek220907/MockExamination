@@ -15,6 +15,8 @@ Two bots, both run by the website itself (Telegram sends updates to the site; no
   `"photo_url"` for a photo and caption (1024 characters at most), and `"button_text"` + `"button_url"` for one button
   (testday.uz or t.me links only). `{"check": true}` only checks the post. `GET` on the same address says whether the bot
   may post and how many subscribers the channel has. The daily scheduled task writes the day's post and calls this.
+  The owner wants plain text with the link written in it and no buttons; link to `https://testday.uz/?src=tg` so
+  Admin → Growth counts the visits that came from Telegram.
 - **Comments.** A comment under a post that asks something, reports a problem or mentions money gets a short public
   answer from the support agent. It never asks for an email or order number in public: a payment, refund or account
   problem is written down for you (Sheet or your chat, like support problems) and the student is sent to

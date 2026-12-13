@@ -66,7 +66,7 @@ def load_dotenv(path):
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, dbcache, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing  # noqa: E402
 from mockexam.web import (  # noqa: E402
     ADMIN_TOKEN, MAX_BODY_BYTES, SECURITY_HEADERS, SESSION_COOKIE, SESSION_DAYS, BaseHandler, in_thread,
 )
@@ -748,8 +748,8 @@ class HistoryHandler(BaseHandler):
 
 
 ADMIN_STATS_SECONDS = float(os.environ.get("ADMIN_STATS_SECONDS", "60"))
-_ADMIN_STATS = {"at": 0.0, "value": None}
-_ADMIN_STATS_LOCK = threading.Lock()
+# Older numbers are shown at once while new ones are counted behind them; past 15 minutes the page waits for new ones.
+ADMIN_STATS = dbcache.Kept(ADMIN_STATS_SECONDS, too_old=900)
 
 
 def build_admin_stats():
@@ -785,21 +785,14 @@ def build_admin_stats():
 
 
 class AdminStatsHandler(api.AdminHandler):
-    """The insights numbers. Kept for a minute (they are counts, not payments to confirm), so reopening the tab is instant."""
+    """The insights numbers. Kept for a minute (they are counts, not payments to confirm) and then counted again in the
+    background while the kept ones are shown, so the tab opens at once; ?refresh=1 waits for new ones."""
 
     async def get(self):
         await self.require_admin()
         force = self.get_query_argument("refresh", "") == "1"
-
-        def load():
-            with _ADMIN_STATS_LOCK:  # one reader at a time: a second tab waits for the first instead of repeating its reads
-                cached = _ADMIN_STATS["value"]
-                if cached is not None and not force and time.monotonic() - _ADMIN_STATS["at"] < ADMIN_STATS_SECONDS:
-                    return cached
-                value = build_admin_stats()
-                _ADMIN_STATS.update(at=time.monotonic(), value=value)
-                return value
-        self.send_json(await in_thread(load))
+        stats = await in_thread(ADMIN_STATS.get, build_admin_stats, force)
+        self.send_json(dict(stats, countedAt=ADMIN_STATS.wall))
 
 
 class AdminRefreshHandler(api.AdminHandler):

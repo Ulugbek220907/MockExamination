@@ -20,6 +20,7 @@ Tables used for payments, sign-in codes and analytics are never cached.
 import concurrent.futures
 import copy
 import json
+import logging
 import threading
 import time
 
@@ -100,9 +101,11 @@ class CachedDb:
         return json.dumps(parts, sort_keys=True, default=str)
 
     # -- reads ------------------------------------------------------------------
-    def select(self, table, where=None, order=None, limit=None):
-        return self._cached(table, self._key("select", where, order, limit),
-                            lambda: self.db.select(table, where, order=order, limit=limit))
+    def select(self, table, where=None, order=None, limit=None, columns=None, offset=None):
+        # Only the arguments given are passed on, so a database without `columns`/`offset` still works.
+        extra = {k: v for k, v in (("columns", columns), ("offset", offset)) if v}
+        return self._cached(table, self._key("select", where, order, limit, *([extra] if extra else [])),
+                            lambda: self.db.select(table, where, order=order, limit=limit, **extra))
 
     def count(self, table, where=None):
         return self._cached(table, self._key("count", where), lambda: self.db.count(table, where))
@@ -146,3 +149,53 @@ class CachedDb:
             return self.db.upsert(table, row, on_conflict)
         finally:
             self.invalidate(table)
+
+
+class Kept:
+    """
+    One computed value (an admin page's numbers), kept for `seconds`. When it is older, the old value is answered at
+    once and a new one is computed in the background, so the page never waits for a slow count it saw a minute ago.
+    Only a first read, a forced read, or a value more than `too_old` seconds old waits for the computation. One
+    computation runs at a time; a reader that waited for one uses its result instead of starting another.
+    """
+
+    def __init__(self, seconds, too_old=None):
+        self.seconds = seconds
+        self.too_old = too_old if too_old is not None else seconds * 10
+        self.value = None
+        self.at = 0.0          # time.monotonic() of the value
+        self.wall = None       # time.time() of the value, for "as of" on the page
+        self._lock = threading.Lock()
+        self._runs = 0         # computations finished
+        self._refreshing = False
+
+    def _compute(self, compute, seen=None):
+        """Compute and keep a new value; with `seen` (the run count the reader saw), use one finished since instead."""
+        with self._lock:
+            if seen is not None and self._runs != seen and self.value is not None:
+                return self.value
+            value = compute()
+            self.value, self.at, self.wall = value, time.monotonic(), time.time()
+            self._runs += 1
+            return value
+
+    def _background(self, compute):
+        try:
+            self._compute(compute)
+        except Exception:  # noqa: BLE001 - the old value stays; the next read tries again
+            logging.getLogger("mockexam.dbcache").exception("Background refresh failed")
+        finally:
+            self._refreshing = False
+
+    def get(self, compute, force=False):
+        value, age, seen = self.value, time.monotonic() - self.at, self._runs
+        if value is not None and not force and age < self.too_old:
+            if age >= self.seconds and not self._refreshing:
+                self._refreshing = True
+                threading.Thread(target=self._background, args=(compute,), daemon=True, name="kept-refresh").start()
+            return value
+        return self._compute(compute, None if force else seen)
+
+    def forget(self):
+        with self._lock:
+            self.value, self.at, self.wall = None, 0.0, None

@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -58,7 +59,7 @@ os.environ["ADMIN_STATS_SECONDS"] = "0"
 
 from tornado.testing import AsyncHTTPTestCase  # noqa: E402
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, guard, telegram_bot, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, guard, telegram_bot, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
 from mockexam.db import SqliteDb, iso, now, parse_time  # noqa: E402
 from mockexam.files import LocalFiles  # noqa: E402
 import server  # noqa: E402
@@ -784,6 +785,52 @@ class CachedDbTests(unittest.TestCase):
                                         "total_questions": 40, "band_score": 7.0})
             self.assertEqual(len(store.db.select("reading_attempts", {"user_id": "u9"})), 1)
 
+
+
+    def test_kept_answers_old_numbers_at_once_and_counts_new_ones_behind_them(self):
+        clock = [100.0]
+        runs = []
+
+        def compute():
+            runs.append(1)
+            return len(runs)
+        with mock.patch.object(dbcache.time, "monotonic", lambda: clock[0]):
+            kept = dbcache.Kept(60, too_old=600)
+            self.assertEqual(kept.get(compute), 1)        # the first read waits
+            clock[0] += 30
+            self.assertEqual(kept.get(compute), 1)        # still fresh: nothing is counted
+            clock[0] += 60
+            started = threading.Event()
+            real_thread = dbcache.threading.Thread
+
+            def thread(target, args, **kw):
+                started.set()
+                return real_thread(target=target, args=args, **kw)
+            with mock.patch.object(dbcache.threading, "Thread", thread):
+                self.assertEqual(kept.get(compute), 1)    # old: answered at once...
+            self.assertTrue(started.is_set())             # ...and counted again behind it
+            for _ in range(100):
+                if kept.value == 2:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(kept.get(compute), 2)
+            self.assertEqual(kept.get(compute, force=True), 3)  # ?refresh=1 waits for new numbers
+            clock[0] += 700
+            self.assertEqual(kept.get(compute), 4)        # too old to show: waits
+
+    def test_kept_keeps_the_old_value_when_a_background_count_fails(self):
+        kept = dbcache.Kept(0, too_old=600)
+        self.assertEqual(kept.get(lambda: "first"), "first")
+
+        def broken():
+            raise RuntimeError("db down")
+        with self.assertLogs("mockexam.dbcache", level="ERROR"):
+            self.assertEqual(kept.get(broken), "first")
+            for _ in range(100):
+                if not kept._refreshing:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(kept.value, "first")
 
 class PoolTests(unittest.TestCase):
     """mockexam.pool shares kept-alive connections between threads and behaves like urllib on errors."""
@@ -4708,6 +4755,190 @@ class AdminRevenueTests(AccountApiBase):
         self.assertIn("endingIn7Days", data["passes"])
 
 
+class GrowthTests(AccountApiBase):
+    """Admin → Growth: the site's funnel per day and by source, Telegram, Instagram, and notes on what works."""
+
+    A, B, C = "0f3a5c2e-aaaa-4222-8333-944455556666", "0f3a5c2e-bbbb-4222-8333-944455556666", "0f3a5c2e-cccc-4222-8333-944455556666"
+
+    def event(self, db, name, days_ago=0, **fields):
+        at = now() - datetime.timedelta(days=days_ago)
+        row = {"name": name, "day": at.astimezone(analytics.TASHKENT).date().isoformat(), "created_at": iso(at)}
+        row.update(fields)
+        return db.insert("product_events", row)
+
+    def test_site_counts_days_weeks_sources_and_papers(self):
+        db = _fresh_db()
+        user = _profile(db, "learner@example.com")
+        self.event(db, "visit", client_id=self.A, detail="instagram")
+        self.event(db, "visit", client_id=self.B, detail="telegram")
+        self.event(db, "visit", 1, client_id=self.C)                      # before sources were recorded
+        self.event(db, "visit", 9, client_id=self.A, detail="google")     # the week before
+        self.event(db, "visit", 20, client_id=self.B, detail="google")    # outside the 14 days
+        self.event(db, "signup", client_id=self.A, user_id=user["id"])
+        self.event(db, "free_test_started", client_id=self.A, module="listening", test_id="listening-test-1")
+        self.event(db, "free_test_started", client_id=self.B, module="listening", test_id="listening-test-1")
+        self.event(db, "free_test_started", 2, client_id=self.C, module="reading", test_id="reading-test-1")
+        self.event(db, "test_finished", user_id=user["id"], module="listening", test_id="listening-test-1")
+        self.event(db, "cta_click", client_id=self.A, detail="hero_start")  # not a funnel step: left out
+        out = growth.site(db)
+        self.assertEqual(len(out["days"]), 14)
+        self.assertEqual(out["days"][-1]["visit"], 2)
+        self.assertEqual(sum(d["visit"] for d in out["days"]), 4)
+        self.assertEqual(out["week"]["visit"], 3)
+        self.assertEqual(out["weekBefore"]["visit"], 1)
+        by = {x["source"]: x for x in out["sources"]}
+        # Each visit counts where it came from; A's sign-up and test today count under its latest visit (Instagram).
+        self.assertEqual((by["google"]["visit"], by["google"]["signup"], by["google"]["free_test_started"]), (1, 0, 0))
+        self.assertEqual((by["instagram"]["visit"], by["instagram"]["signup"], by["instagram"]["free_test_started"]), (1, 1, 1))
+        self.assertEqual(by["instagram"]["test_finished"], 1)   # finished while signed in: found through the sign-up
+        self.assertEqual((by["telegram"]["visit"], by["telegram"]["free_test_started"]), (1, 1))
+        self.assertEqual((by["unknown"]["visit"], by["unknown"]["free_test_started"]), (1, 1))  # C's test came before its visit
+        self.assertEqual(out["sources"][-1]["source"], "unknown")
+        self.assertEqual(out["modules"][0], {"module": "listening", "started": 2, "finished": 1})
+        self.assertEqual(out["topTests"][0], {"testId": "listening-test-1", "started": 2})
+
+    def test_site_reads_the_events_page_by_page(self):
+        db = _fresh_db()
+        for i in range(5):
+            self.event(db, "visit", client_id=f"0f3a5c2e-aaaa-4222-8333-94445555000{i}", detail="direct")
+        pages = []
+        real = db.select
+        db.select = lambda table, *a, **k: (pages.append(k.get("offset")), real(table, *a, **k))[1]
+        with mock.patch.object(growth, "PAGE", 2):
+            out = growth.site(db)
+        self.assertEqual(out["week"]["visit"], 5)
+        self.assertEqual(pages, [None, 2, 4])
+
+    def test_supabase_select_asks_for_columns_and_an_offset(self):
+        from mockexam.db import RestDb
+        rest = RestDb("https://db.example", "key", "secret")
+        asked = []
+        with mock.patch.object(rest, "_request", lambda method, table, query="", **k: asked.append(query) or []):
+            rest.select("product_events", {"name": "visit"}, order=[("id", "asc")], limit=1000, columns=["id", "day"], offset=2000)
+            rest.select("profiles", {"id": "x"})
+        self.assertIn("select=id%2Cday", asked[0])
+        self.assertIn("offset=2000", asked[0])
+        self.assertIn("select=%2A", asked[1])
+        with self.assertRaises(Exception):
+            rest.select("profiles", columns=["email;drop"])
+
+    def graph(self, fail=()):
+        reel = {"id": "1", "caption": "Map practice\n#ielts", "media_product_type": "REELS", "media_type": "VIDEO",
+                "timestamp": "2026-12-12T19:20:50+0000", "permalink": "https://www.instagram.com/reel/a/", "like_count": 446, "comments_count": 8}
+        viral = dict(reel, id="2", caption="#ielts #uzb", timestamp="2026-12-07T10:00:00+0000")
+        carousel = {"id": "3", "caption": "Prices", "media_type": "CAROUSEL_ALBUM", "media_product_type": "FEED",
+                    "timestamp": "2026-12-07T09:00:00+0000", "permalink": "https://www.instagram.com/p/c/"}
+        numbers = {"1": {"views": 12864, "reach": 10293, "saved": 284, "shares": 265, "total_interactions": 1048, "ig_reels_avg_watch_time": 15791},
+                   "2": {"views": 137992, "reach": 77281, "saved": 52, "shares": 99, "total_interactions": 900, "ig_reels_avg_watch_time": 11600},
+                   "3": {"reach": 50, "saved": 1, "shares": 0, "total_interactions": 3}}
+
+        def get(path, params=None):
+            params = params or {}
+            if path in fail:
+                raise instagram.InstagramError("Instagram said: no (code 10)")
+            if path == "17841410163335240":
+                return {"username": "testdayuz", "followers_count": 331, "media_count": 17}
+            if path.endswith("/media"):
+                return {"data": [reel, viral, carousel]}
+            if path.endswith("/insights") and path.startswith("1784"):
+                if params["metric"] == "follower_count":
+                    return {"data": [{"values": [{"value": 38, "end_time": "2026-12-12T08:00:00+0000"}]}]}
+                return {"data": [{"name": "website_clicks", "total_value": {"value": 116}}, {"name": "views", "total_value": {"value": 221317}}]}
+            media = path.split("/")[0]
+            if media == "3" and "views" in params["metric"]:
+                raise instagram.InstagramError("Instagram said: views not supported (code 100)")
+            return {"data": [{"name": k, "values": [{"value": v}]} for k, v in numbers[media].items()]}
+        return get
+
+    def test_instagram_overview_reads_posts_and_account_totals(self):
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "token-123"}), mock.patch.object(instagram, "get", self.graph()):
+            out = instagram.overview()
+        self.assertEqual((out["username"], out["followers"]), ("testdayuz", 331))
+        self.assertEqual(out["week"]["website_clicks"], 116)
+        self.assertEqual(out["newFollowers"], [{"day": "2026-12-11", "value": 38}])
+        first, viral, carousel = out["recent"]
+        self.assertEqual((first["kind"], first["caption"], first["avgWatchSeconds"], first["saveRate"]), ("reel", "Map practice", 15.8, 2.76))
+        self.assertEqual(viral["caption"], "")                       # only hashtags: no caption to show
+        self.assertEqual((carousel["kind"], carousel["views"], carousel["reach"]), ("carousel", None, 50))  # fell back to fewer numbers
+        self.assertEqual(out["medianReelViews"], (12864 + 137992) / 2)
+        self.assertEqual(out["problems"], [])
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "token-123"}), \
+                mock.patch.object(instagram, "get", self.graph(fail=("17841410163335240/insights",))):
+            partial = instagram.overview()
+        self.assertEqual(partial["followers"], 331)
+        self.assertTrue(any(p.startswith("week:") for p in partial["problems"]))
+
+    def test_instagram_without_a_token_and_errors_never_show_it(self):
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": ""}):
+            self.assertEqual(instagram.overview(), {"configured": False})
+        err = urllib.error.HTTPError("https://graph.facebook.com/v21.0/x", 400, "Bad Request", {},
+                                     io.BytesIO(b'{"error": {"message": "Invalid OAuth access token", "code": 190}}'))
+        seen = []
+
+        def refuse(req, timeout=None):
+            seen.append(req)
+            raise err
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "secret-token-xyz"}), mock.patch.object(instagram.pool, "urlopen", refuse):
+            with self.assertRaises(instagram.InstagramError) as caught:
+                instagram.get("17841410163335240", {"fields": "username"})
+        self.assertIn("Invalid OAuth access token (code 190)", str(caught.exception))
+        self.assertNotIn("secret-token-xyz", str(caught.exception))
+        self.assertNotIn("secret-token-xyz", seen[0].full_url)          # sent in a header, never in the address
+        self.assertEqual(seen[0].get_header("Authorization"), "Bearer secret-token-xyz")
+
+    def test_notes_say_what_works(self):
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "token-123"}), mock.patch.object(instagram, "get", self.graph()):
+            ig = instagram.overview()
+        ig["weekBefore"] = {"website_clicks": 22}
+        site = {"week": {"visit": 100, "signup": 5, "free_test_started": 40, "test_finished": 10, "paid": 1},
+                "weekBefore": {"visit": 80}, "sources": [{"source": "instagram", "visit": 60, "free_test_started": 30, "signup": 3, "test_finished": 5, "paid": 0},
+                                                         {"source": "direct", "visit": 40, "free_test_started": 10, "signup": 2, "test_finished": 5, "paid": 1}],
+                "modules": [{"module": "listening", "started": 30, "finished": 8}]}
+        tg = {"channels": [{"channel": "@testdayuz", "subscribers": 30}], "comments": {"total": 4, "answered": 2}}
+        text = " | ".join(n["text"] for n in growth.notes(site, tg, ig))
+        self.assertIn("Most-watched recent reel", text)
+        self.assertIn("Most saved: \"Map practice\": 2.76% of the people it reached saved it (typical: 0.07%)", text)
+        self.assertIn("Instagram bio link taps this week: 116 (+427% on the week before); the site counted 60 visits from Instagram", text)
+        self.assertIn("This week 100 visitors (+25%); 5.0% signed up", text)
+        self.assertIn("Only 25% of started tests are finished", text)
+        self.assertIn("Visitors from Instagram start a test most often", text)
+        self.assertIn("Most-watched recent reel: the reel of 7 Dec with 137 992 views", text)
+        self.assertIn("Listening is the paper people finish most", text)
+        self.assertIn("@testdayuz: 30 subscribers; 4 comments this week, 2 answered", text)
+        self.assertEqual(growth.notes({"error": "db down"}, {"error": "x"}, {"configured": False}), [])
+
+    def test_growth_page_is_for_admins_and_one_failing_part_does_not_hide_the_rest(self):
+        self.assertEqual(self.call("GET", "/api/admin/growth")[0].code, 401)
+        student, _ = self.login("student@example.com")
+        self.assertEqual(self.call("GET", "/api/admin/growth", cookie=student)[0].code, 403)
+        admin, _ = self.login("owner@example.com")
+
+        def tg(bot, method, payload=None, timeout=10):
+            return {"getChatMemberCount": 30, "getMe": {"id": 7}, "getChatMember": {"status": "administrator", "can_post_messages": True}}[method]
+        with mock.patch.object(growth, "SITE", dbcache.Kept(120)), mock.patch.object(growth, "TELEGRAM", dbcache.Kept(300)), \
+                mock.patch.object(growth, "INSTAGRAM", dbcache.Kept(600)), mock.patch.object(telegram_bot, "call", tg), \
+                mock.patch.object(instagram, "overview", side_effect=instagram.InstagramError("Instagram could not be reached")):
+            r, data = self.call("GET", "/api/admin/growth", cookie=admin)
+        self.assertEqual(r.code, 200)
+        self.assertEqual(data["instagram"], {"error": "Instagram could not be reached"})
+        self.assertEqual(len(data["site"]["days"]), 14)
+        self.assertIsNotNone(data["site"]["keptAt"])
+        self.assertEqual(data["telegram"]["channels"][0], {"channel": "@testdayuz", "subscribers": 30, "canPost": True, "problem": None})
+        self.assertIsInstance(data["notes"], list)
+
+    def test_a_visit_keeps_where_it_came_from(self):
+        api.EVENTS_PER_IP.hits.clear()
+        client = "0f3a5c2e-dddd-4222-8333-9444555566ee"  # its own browser: a visit counts once per browser a day
+        r = self.fetch("/api/events", method="POST", headers={"Content-Type": "application/json"},
+                       body=json.dumps({"name": "visit", "clientId": client, "detail": "instagram"}))
+        self.assertEqual(r.code, 204)
+        db = self._app.settings["store"].db
+        end = time.time() + 3
+        while time.time() < end and not db.select("product_events", {"client_id": client}):
+            time.sleep(0.02)
+        self.assertEqual(db.select("product_events", {"client_id": client})[0]["detail"], "instagram")
+
+
 class AdminDatabaseLoadTests(AccountApiBase):
     """The admin pages ask the database a few things side by side, never once per row."""
 
@@ -4770,20 +5001,20 @@ class AdminDatabaseLoadTests(AccountApiBase):
         admin, _ = self.login("owner@example.com")
         reads = []
         real = server.build_admin_stats
-        with mock.patch.object(server, "ADMIN_STATS_SECONDS", 60), \
+        with mock.patch.object(server, "ADMIN_STATS", dbcache.Kept(60)), \
                 mock.patch.object(server, "build_admin_stats", lambda: (reads.append(1), real())[1]):
-            server._ADMIN_STATS.update(at=0.0, value=None)
-            self.assertEqual(self.call("GET", "/api/admin/stats", cookie=admin)[0].code, 200)
+            r, data = self.call("GET", "/api/admin/stats", cookie=admin)
+            self.assertEqual(r.code, 200)
+            self.assertIsNotNone(data["countedAt"])
             self.assertEqual(self.call("GET", "/api/admin/stats", cookie=admin)[0].code, 200)
             self.assertEqual(len(reads), 1)  # the second look was free
             self.assertEqual(self.call("GET", "/api/admin/stats?refresh=1", cookie=admin)[0].code, 200)
             self.assertEqual(len(reads), 2)
-        server._ADMIN_STATS.update(at=0.0, value=None)
 
     def test_one_failing_count_does_not_hide_the_rest_of_the_stats(self):
         admin, _ = self.login("owner@example.com")
         with mock.patch.object(billing, "revenues", side_effect=RuntimeError("db down")), \
-                mock.patch.object(server, "ADMIN_STATS_SECONDS", 0):
+                mock.patch.object(server, "ADMIN_STATS", dbcache.Kept(0)):
             r, data = self.call("GET", "/api/admin/stats?refresh=1", cookie=admin)
         self.assertEqual(r.code, 200)
         self.assertIsNone(data["revenue"])

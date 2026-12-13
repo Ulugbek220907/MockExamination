@@ -216,6 +216,34 @@
    * Report a funnel event (visit, free_test_started, cta_click) to our own server.
    * Anonymous: only the browser's client id goes with it. Never waits, never fails the page.
    */
+  // Short names in links we share (?src=ig) and the names the Growth page groups visits by.
+  const SOURCE_ALIASES = { ig: "instagram", insta: "instagram", tg: "telegram", fb: "facebook", yt: "youtube", tt: "tiktok" };
+
+  /**
+   * Where this visit came from, for Admin → Growth: ?utm_source= or ?src= in the link, else the in-app browser
+   * (Instagram, Facebook, Telegram), else the referring site; "direct" when there is none. Nothing personal.
+   */
+  function visitSource() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const tag = (q.get("utm_source") || q.get("src") || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40);
+      if (tag) return SOURCE_ALIASES[tag] || tag;
+      const ua = navigator.userAgent || "";
+      if (/Instagram/i.test(ua)) return "instagram";
+      if (/FBAN|FBAV|FB_IAB/.test(ua)) return "facebook";
+      if (/Telegram/i.test(ua)) return "telegram";
+      const ref = document.referrer ? new URL(document.referrer).hostname.toLowerCase().replace(/^www\./, "") : "";
+      if (!ref || ref === location.hostname.toLowerCase().replace(/^www\./, "")) return "direct";
+      const known = [[/(^|\.)instagram\.com$/, "instagram"], [/(^|\.)(t\.me|telegram\.org|telegram\.me)$/, "telegram"],
+        [/(^|\.)google\./, "google"], [/(^|\.)yandex\./, "yandex"], [/(^|\.)(facebook\.com|fb\.com)$/, "facebook"],
+        [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube"], [/(^|\.)tiktok\.com$/, "tiktok"], [/(^|\.)bing\.com$/, "bing"]];
+      const hit = known.find(([re]) => re.test(ref));
+      return hit ? hit[1] : "other";
+    } catch (e) {
+      return "direct";
+    }
+  }
+
   function track(name, data = {}) {
     try {
       fetch("/api/events", {
@@ -385,6 +413,6 @@
 
   window.U = {
     escapeHtml, richText, paragraphs, api, store, clientId, formatDuration, formatClock,
-    formatDate, number, money, LOCALE, countWords, track, assetUrl, loadScript, loadStyle, modal, loadingOverlay, toast, need, prefetch, lowData, clearApiCache: () => apiCache.clear(),
+    formatDate, number, money, LOCALE, countWords, track, visitSource, assetUrl, loadScript, loadStyle, modal, loadingOverlay, toast, need, prefetch, lowData, clearApiCache: () => apiCache.clear(),
   };
 })();
