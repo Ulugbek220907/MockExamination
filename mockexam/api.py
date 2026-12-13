@@ -844,6 +844,9 @@ class AdminHandler(BaseHandler):
     async def require_admin(self):
         if self.require_admin_token():
             return None
+        if self.request.headers.get("Authorization", "").strip():
+            # A script sent a token and it was wrong: say so, instead of the sign-in message meant for browsers.
+            raise ApiError(401, self.admin_token_problem())
         return await self.require_role("admin")
 
 

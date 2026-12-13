@@ -1106,6 +1106,14 @@ class ApiTests(AsyncHTTPTestCase):
         stats = json.loads(r.body)
         self.assertIn("readingAttempts", stats)
         self.assertIn("listeningAttempts", stats)
+        # Stray spaces around a pasted token are ignored.
+        self.assertEqual(self.fetch("/api/admin/stats", headers={"Authorization": "Bearer  test-admin-token "}).code, 200)
+        # A wrong token says why it was refused (and never echoes the token).
+        r = self.fetch("/api/admin/stats", headers={"Authorization": "Bearer wrong-token"})
+        self.assertEqual(r.code, 401)
+        self.assertIn(b"does not match ADMIN_TOKEN", r.body)
+        self.assertNotIn(b"wrong-token", r.body)
+        self.assertNotIn(b"test-admin-token", r.body)
 
     def test_static_and_security_headers(self):
         r = self.fetch("/")
