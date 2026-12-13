@@ -21,7 +21,8 @@ import tornado.web
 from . import accounts, analytics, google_signin, guard
 
 TRUST_PROXY = os.environ.get("TRUST_PROXY", "1") != "0"
-ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
+# Stripped: a value pasted into a hosting dashboard often carries a stray space or line break.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "").strip()
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")
 MAX_BODY_BYTES = 256 * 1024
 SESSION_COOKIE = "mx_session"
@@ -206,8 +207,14 @@ class BaseHandler(tornado.web.RequestHandler):
         return f"{proto}://{self.request.host}"
 
     def require_admin_token(self):
-        supplied = self.request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-        return bool(ADMIN_TOKEN) and hmac.compare_digest(supplied, ADMIN_TOKEN)
+        supplied = self.request.headers.get("Authorization", "").strip().removeprefix("Bearer ").strip()
+        return bool(ADMIN_TOKEN) and hmac.compare_digest(supplied.encode(), ADMIN_TOKEN.encode())
+
+    def admin_token_problem(self):
+        """Why a request that sent an admin token was refused, without saying anything about the token itself."""
+        if not ADMIN_TOKEN:
+            return "Admin token refused: ADMIN_TOKEN is not set on this server."
+        return "Admin token refused: it does not match ADMIN_TOKEN on this server."
 
     # -- session ---------------------------------------------------------------
     def get_current_user(self):
