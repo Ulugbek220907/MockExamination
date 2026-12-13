@@ -50,7 +50,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot
+from . import accounts, ai_usage, analytics, auth, billing, checks, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -980,6 +980,43 @@ class TelegramHookHandler(BaseHandler):
         self.send_json({"ok": True})
 
 
+class AdminTelegramPostHandler(AdminHandler):
+    """POST: put a post into the @testdayuz channel through @testdayuzbot. {"text", "photo_url"?, "button_text"?,
+    "button_url"?}; {"check": true} only checks it. GET: whether the bot can post there."""
+
+    async def get(self):
+        await self.require_admin()
+        self.send_json(await in_thread(telegram_channel.status, telegram_bot.call))
+
+    async def post(self):
+        await self.require_admin()
+        body = self.body_json()
+        try:
+            checked = telegram_channel.check_post(body)
+            if body.get("check"):
+                self.send_json({"ok": True, "checked": True, "length": len(checked["text"])})
+                return
+            if not telegram_bot.configured("student"):
+                raise ApiError(503, "TELEGRAM_STUDENT_BOT_TOKEN is not set on this server.")
+            self.send_json(await in_thread(telegram_channel.post, telegram_bot.call, body))
+        except telegram_channel.PostError as e:
+            raise ApiError(400, str(e))
+        except telegram_bot.TelegramError as e:
+            raise ApiError(502, f"Telegram refused the post: {e}")
+
+
+class AdminTelegramCommentsHandler(AdminHandler):
+    """Comments under the channel's posts and the bot's replies (in memory since the last deploy)."""
+
+    async def get(self):
+        await self.require_admin()
+        try:
+            hours = max(1, min(int(self.get_argument("hours", "24")), 24 * 14))
+        except ValueError:
+            hours = 24
+        self.send_json({"hours": hours, "comments": telegram_channel.recent(hours)})
+
+
 class AdminAiUsageHandler(AdminHandler):
     """Admin → AI: jobs and their cost per paper in the last 30 days, and the people who used the AI examiner most."""
 
@@ -1174,6 +1211,8 @@ def routes():
         (r"/api/admin/support-ai", AdminSupportAiHandler),
         (r"/api/admin/click/check", AdminClickCheckHandler),
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
+        (r"/api/admin/telegram/post", AdminTelegramPostHandler),
+        (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/telegram/link", TelegramLinkHandler),
         (r"/api/telegram/hook/(student|support)", TelegramHookHandler),
         (r"/api/admin/orders", AdminOrdersHandler),

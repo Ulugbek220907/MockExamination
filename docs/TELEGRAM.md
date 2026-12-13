@@ -7,6 +7,31 @@ Two bots, both run by the website itself (Telegram sends updates to the site; no
 | **@testdayuzbot** (students) | `/start` menu; the **IELTS band calculator** (a message whose buttons change the numbers in place); **My results**: the latest band per paper with bars, the overall estimate, the target and how far it is, the days to the exam, with a Refresh button; messages when a **Speaking result is ready**, when a **pass ends within 3 days**, and **7 days and 1 day before the exam** (at 9:00 Tashkent time). Uzbek by default, Russian or English when the student's Telegram is in those languages. |
 | **@testdaysupportbot** (support) | A student writes (text, photo, voice); the message reaches the owner's Telegram with a line `💬 #u<id> name @username · email`. The owner **replies to that line** (or to the copied message) and the reply goes back to the student. |
 
+## The channel @testdayuz (posts and comments)
+
+@testdayuzbot also runs the channel (`mockexam/telegram_channel.py`):
+
+- **Posts.** `POST /api/admin/telegram/post` with the admin token puts a post into the channel: `{"text": "…"}`, with
+  `"photo_url"` for a photo and caption (1024 characters at most), and `"button_text"` + `"button_url"` for one button
+  (testday.uz or t.me links only). `{"check": true}` only checks the post. `GET` on the same address says whether the bot
+  may post and how many subscribers the channel has. The daily scheduled task writes the day's post and calls this.
+- **Comments.** A comment under a post that asks something, reports a problem or mentions money gets a short public
+  answer from the support agent. It never asks for an email or order number in public: a payment, refund or account
+  problem is written down for you (Sheet or your chat, like support problems) and the student is sent to
+  @testdaysupportbot. Other comments ("rahmat", "🔥") get a 👍. The same AI limits apply as for support.
+- **The log.** `GET /api/admin/telegram/comments?hours=24` lists recent comments and the bot's replies (kept in memory;
+  a deploy clears it). The daily report reads it.
+- **Settings on Render:** `TELEGRAM_CHANNEL` (default `@testdayuz`).
+
+**Setup (once, about 3 minutes, in the Telegram app):**
+1. Channel @testdayuz → **Manage channel** (or Edit) → **Administrators** → **Add admin** → search `@testdayuzbot` →
+   leave **Post messages** on (you can turn the rest off) → Save.
+2. Comments need a discussion group: Channel → Edit → **Discussion** → **Add a group** (create one, e.g.
+   "TestDay chat"). Skip if it already has one.
+3. Open that group → **Administrators** → **Add admin** → `@testdayuzbot` → Save. (As an admin it sees every comment;
+   it needs no special rights there.)
+4. Check: `GET /api/admin/telegram/post` shows `"can_post": true`.
+
 ### Widgets: refused by Telegram for now
 
 Widgets are Telegram's interactive HTML messages (Bot API 10.4, 9 November 2026). The bot has a widget version of

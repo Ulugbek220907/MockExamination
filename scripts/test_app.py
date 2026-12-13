@@ -3812,6 +3812,95 @@ class TelegramTests(AccountApiBase):
         self.assertEqual(data["results"][0]["reply"], "a/one says hi")
         self.assertIn("no endpoint", data["results"][1]["error"])
 
+    # ---- the @testdayuz channel (mockexam/telegram_channel.py) ----
+
+    def admin(self, path, body=None):
+        headers = {"Authorization": "Bearer test-admin-token", "Content-Type": "application/json"}
+        if body is None:
+            return self.fetch(path, headers=headers)
+        return self.fetch(path, method="POST", body=json.dumps(body), headers=headers)
+
+    def test_channel_post_from_the_admin_token(self):
+        self.assertEqual(self.fetch("/api/admin/telegram/post", method="POST", body="{}",
+                                    headers={"Content-Type": "application/json"}).code, 401)
+        r = self.admin("/api/admin/telegram/post", {"text": "Map labelling: 3 qoida", "button_text": "Bepul test",
+                                                    "button_url": "https://www.testday.uz/#/tests/listening"})
+        self.assertEqual(r.code, 200, r.body)
+        sent = self.said("sendMessage")[-1]
+        self.assertEqual(sent["chat_id"], "@testdayuz")
+        self.assertEqual(sent["text"], "Map labelling: 3 qoida")
+        self.assertEqual(sent["reply_markup"]["inline_keyboard"][0][0]["url"], "https://www.testday.uz/#/tests/listening")
+        self.assertEqual(json.loads(r.body)["link"], f"https://t.me/testdayuz/{self.next_id}")
+        # A photo goes with sendPhoto and a caption.
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Rasm", "photo_url": "https://www.testday.uz/og.png"}).code, 200)
+        self.assertEqual(self.said("sendPhoto")[-1]["caption"], "Rasm")
+        # Bad posts are refused before Telegram is called.
+        before = len(self.calls)
+        for bad in ({"text": ""}, {"text": "x" * 4097}, {"text": "x" * 1025, "photo_url": "https://www.testday.uz/a.png"},
+                    {"text": "a", "button_text": "Go", "button_url": "https://evil.example/"},
+                    {"text": "a", "button_text": "Go"}, {"text": "a", "photo_url": "http://www.testday.uz/a.png"}):
+            self.assertEqual(self.admin("/api/admin/telegram/post", bad).code, 400, bad)
+        # "check" only checks.
+        self.assertEqual(json.loads(self.admin("/api/admin/telegram/post", {"text": "abc", "check": True}).body)["length"], 3)
+        self.assertEqual(len(self.calls), before)
+
+    def group_message(self, text, reply_to=None, thread=None, sender=None, message_id=77):
+        msg = {"message_id": message_id, "chat": {"id": -100500, "type": "supergroup"},
+               "from": sender or {"id": 61, "first_name": "Aziza", "username": "aziza"}, "text": text}
+        if reply_to:
+            msg["reply_to_message"] = reply_to
+        if thread:
+            msg["message_thread_id"] = thread
+        return {"update_id": 9, "message": msg}
+
+    FORWARD = {"message_id": 40, "is_automatic_forward": True, "sender_chat": {"id": -1001, "username": "testdayuz", "type": "channel"},
+               "forward_origin": {"type": "channel", "message_id": 12}}
+
+    def test_channel_comments_answered_in_public(self):
+        seen = []
+
+        def fake(question, model_id=None, past=None, name=None, note=None):
+            seen.append((question, note))
+            return {"reply": "Ha, Listening testi bepul: https://www.testday.uz/#/tests/listening", "escalate": False,
+                    "category": "none", "summary": "", "sensitive": False, "language": "uz", "model": "m", "cost": 0.0, "seconds": 1}
+        self.ai_answer()
+        with mock.patch.object(support_ai, "answer", fake):
+            self.hook("student", self.group_message("Listening testi bepulmi?", reply_to=self.FORWARD))
+        self.assertIn("PUBLIC", seen[-1][1])
+        reply = self.said("sendMessage")[-1]
+        self.assertEqual((reply["chat_id"], reply["reply_parameters"]["message_id"]), (-100500, 77))
+        # "rahmat" gets a 👍, not an AI answer; a reply in the post's thread counts as a comment too.
+        n = len(seen)
+        with mock.patch.object(support_ai, "answer", fake):
+            self.hook("student", self.group_message("Rahmat 🔥", thread=40, message_id=78))
+        self.assertEqual(len(seen), n)
+        self.assertEqual(self.said("setMessageReaction")[-1]["message_id"], 78)
+        # Messages from bots, from the channel, or in a group that isn't the channel's are left alone.
+        before = len(self.calls)
+        self.hook("student", self.group_message("Qanday?", reply_to=self.FORWARD, sender={"id": 5, "is_bot": True}))
+        other = self.group_message("Qanday?")
+        other["message"]["chat"]["id"] = -999
+        self.hook("student", other)
+        self.assertEqual(len(self.calls), before)
+        # The daily report sees the comments and the replies.
+        r = json.loads(self.admin("/api/admin/telegram/comments?hours=1").body)
+        texts = [(c["text"], c["post"], bool(c["reply"])) for c in r["comments"]]
+        self.assertIn(("Listening testi bepulmi?", 12, True), texts)
+        self.assertIn(("Rahmat 🔥", 12, False), texts)
+
+    def test_channel_comment_about_money_goes_to_support_not_public(self):
+        rows = self.ai_answer()[1]
+
+        def fake(question, model_id=None, past=None, name=None, note=None):
+            return {"reply": "Uzr, noqulaylik uchun.", "escalate": True, "category": "payment", "summary": "Paid, no pass",
+                    "sensitive": True, "language": "uz", "model": "m", "cost": 0.0, "seconds": 1}
+        with mock.patch.object(support_ai, "answer", fake):
+            self.hook("student", self.group_message("To'lov qildim lekin pass ochilmadi", reply_to=self.FORWARD, message_id=79))
+        public = self.said("sendMessage")[-1]["text"]
+        self.assertIn("@testdaysupportbot", public)
+        self.assertEqual(rows[-1]["category"], "payment")
+        self.assertIn("channel comment", rows[-1]["summary"])
+
     def test_support_relay_both_ways(self):
         self.hook("support", self.message(333, "Click to'lovi o'tmadi", first=True))
         header = next(p for p in self.said("sendMessage") if p["chat_id"] == 900)
