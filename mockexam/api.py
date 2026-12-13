@@ -982,11 +982,12 @@ class TelegramHookHandler(BaseHandler):
 
 class AdminTelegramPostHandler(AdminHandler):
     """POST: put a post into the @testdayuz channel through @testdayuzbot. {"text", "photo_url"?, "button_text"?,
-    "button_url"?}; {"check": true} only checks it. GET: whether the bot can post there."""
+    "button_url"?, "channel"? (another allowed channel)}; {"check": true} only checks it. GET (?channel=): whether the
+    bot can post there."""
 
     async def get(self):
         await self.require_admin()
-        self.send_json(await in_thread(telegram_channel.status, telegram_bot.call))
+        self.send_json(await in_thread(telegram_channel.status, telegram_bot.call, self.get_argument("channel", "")))
 
     async def post(self):
         await self.require_admin()
