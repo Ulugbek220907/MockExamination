@@ -323,7 +323,7 @@ def system_prompt():
                          wr_cyr=f"{num(price('writing')[0])} сўм") + facts()
 
 
-def answer(question, model_id=None, past=None, name=None):
+def answer(question, model_id=None, past=None, name=None, note=None):
     """The agent's answer to one student message: {"reply", "escalate", "category", "summary", "sensitive", "language",
     "model", "cost", "seconds"}. `past` is [(who, text)] from history(). Raises ai.AiError when the model fails."""
     text = ai_safety.clean_text(str(question or ""))[0][:MAX_QUESTION].strip()
@@ -336,7 +336,8 @@ def answer(question, model_id=None, past=None, name=None):
         context = "The conversation so far (oldest first):\n" + "\n".join(lines) + "\n\n"
     who = f"The student's Telegram name: {str(name)[:40]}\n" if name else ""
     started = time.monotonic()
-    content = f"{who}{context}Reply in: {reply_language(text)}\nThe new message:\n{opening}\n{safe}\n{closing}"
+    where = f"{note}\n" if note else ""
+    content = f"{where}{who}{context}Reply in: {reply_language(text)}\nThe new message:\n{opening}\n{safe}\n{closing}"
 
     def ask(model_name):
         return ai.complete_json_with(model_name, system_prompt(), content, SCHEMA, "support_reply", max_tokens=1000,

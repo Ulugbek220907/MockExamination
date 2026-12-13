@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import guard, support_ai, telegram_widgets
+from . import guard, support_ai, telegram_channel, telegram_widgets
 from .db import now
 
 log = logging.getLogger("mockexam.telegram")
@@ -114,6 +114,11 @@ def call(bot, method, payload=None, timeout=10):
     if not data.get("ok"):
         raise TelegramError(f"{method}: {data.get('description')}", data.get("error_code"))
     return data.get("result")
+
+
+def call_logged(bot, method, payload):
+    """call() for the channel code; looked up at call time so tests can replace call()."""
+    return call(bot, method, payload)
 
 
 def quietly(bot, method, payload):
@@ -444,6 +449,10 @@ def handle_student(db, progress, update):
         return
     msg = update.get("message") or {}
     chat = msg.get("chat") or {}
+    if chat.get("type") in ("group", "supergroup"):
+        # The channel's discussion group: comments under @testdayuz posts (mockexam/telegram_channel.py).
+        telegram_channel.handle_group(call_logged, report_problem, run_later, msg)
+        return
     if chat.get("type") != "private":
         return
     chat_id, lang = chat["id"], lang_of(msg.get("from"))
