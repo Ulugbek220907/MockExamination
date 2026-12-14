@@ -28,6 +28,8 @@ written here: they live only on Render and in the Claude environment's network s
 - Account page "Connect Telegram" works but is hidden behind "Coming soon" until `TELEGRAM_CONNECT=on` on Render.
 - Post style the owner wants: plain text with a link in the text, **no buttons**. Use `https://testday.uz/?src=tg`
   so the Growth page counts the visits from Telegram.
+- Every post goes to **@testdayofficial** first; the owner gets it from @testdaysupportbot with **Publish** / **Skip**
+  buttons, and only Publish puts it into @testdayuz. Never post straight to @testdayuz (the server refuses it).
 
 ## Instagram @testdayuz
 - Graph API through Facebook Login: `https://graph.facebook.com/v21.0/17841410163335240` (the Instagram business
@@ -47,6 +49,8 @@ written here: they live only on Render and in the Claude environment's network s
 - **TestDay daily report**: 08:41 Tashkent. Website, orders, feedback, Telegram (posts, comments), Instagram.
 - **TestDay weekly reel review**: Sundays 09:36 Tashkent. Ranks reels, recommends the next 2 reels and a post.
 - Both are read only.
+- **Daily Telegram post**: 09:42 Tashkent. Writes one short Uzbek IELTS tip and posts it to @testdayofficial only;
+  the owner publishes it to @testdayuz with the button.
 
 ## Rules the owner set
 - Never paste, print or commit secrets. The owner enters keys on Render or in the environment settings.

@@ -11,21 +11,30 @@ Two bots, both run by the website itself (Telegram sends updates to the site; no
 
 @testdayuzbot also runs the channel (`mockexam/telegram_channel.py`):
 
-- **Posts.** `POST /api/admin/telegram/post` with the admin token puts a post into the channel: `{"text": "…"}`, with
+- **Posts.** `POST /api/admin/telegram/post` with the admin token puts a post into a channel: `{"text": "…"}`, with
   `"photo_url"` for a photo and caption (1024 characters at most), and `"button_text"` + `"button_url"` for one button
   (testday.uz or t.me links only). `{"check": true}` only checks the post. `GET` on the same address says whether the bot
-  may post and how many subscribers the channel has. The daily scheduled task writes the day's post and calls this.
+  may post, how many subscribers the channel has, and lists the posts since the last deploy (`posts`: channel, link,
+  text, `review`, `published`, `skipped`). The daily scheduled task writes the day's post and calls this.
   The owner wants plain text with the link written in it and no buttons; link to `https://testday.uz/?src=tg` so
   Admin → Growth counts the visits that came from Telegram.
+- **Review first.** A post goes to the test channel **@testdayofficial** first (the default; naming `@testdayuz` gets
+  409). @testdaysupportbot then sends the owner the post's link with two buttons: **✅ Publish to @testdayuz** copies
+  the test post into @testdayuz exactly as it looks at that moment (edits made in @testdayofficial included; Telegram
+  copies it on its side, so no link preview appears that the test post did not have), once; **✖ Skip** leaves it
+  only in the test channel. Only the owner's chat (`TELEGRAM_ADMIN_CHAT_ID`) can press them. The POST answer says
+  `"review": "sent"`, or why the owner was not told. Past posts can be read at `https://t.me/s/testdayuz` and
+  `https://t.me/s/testdayofficial`.
 - **Comments.** A comment under a post that asks something, reports a problem or mentions money gets a short public
   answer from the support agent. It never asks for an email or order number in public: a payment, refund or account
   problem is written down for you (Sheet or your chat, like support problems) and the student is sent to
   @testdaysupportbot. Other comments ("rahmat", "🔥") get a 👍. The same AI limits apply as for support.
 - **The log.** `GET /api/admin/telegram/comments?hours=24` lists recent comments and the bot's replies (kept in memory;
   a deploy clears it). The daily report reads it.
-- **Settings on Render:** `TELEGRAM_CHANNEL` (default `@testdayuz`); `TELEGRAM_EXTRA_CHANNELS` (comma separated,
-  default `@testdayofficial`): other channels a post may name with `"channel"`. Comments are answered under the main
-  channel's posts.
+- **Settings on Render:** `TELEGRAM_CHANNEL` (default `@testdayuz`); `TELEGRAM_REVIEW_CHANNEL` (default
+  `@testdayofficial`); `TELEGRAM_REVIEW=off` lets posts go straight to the main channel; `TELEGRAM_EXTRA_CHANNELS`
+  (comma separated, default `@testdayofficial`): other channels a post may name with `"channel"`. Comments are answered
+  under the main channel's posts.
 
 **Setup (once, about 3 minutes, in the Telegram app):**
 1. Channel @testdayuz → **Manage channel** (or Edit) → **Administrators** → **Add admin** → search `@testdayuzbot` →
