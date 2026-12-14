@@ -631,8 +631,10 @@ def support_reply(student, lang, text):
 
 
 def handle_support(db, update):
-    if "callback_query" in update:      # the support bot has no buttons; an old one just stops spinning
-        quietly("support", "answerCallbackQuery", {"callback_query_id": update["callback_query"]["id"]})
+    if "callback_query" in update:      # Publish / Skip under a channel post sent to the owner; any other just stops spinning
+        query = update["callback_query"]
+        if not telegram_channel.handle_review(call_logged, owner_chat(), query):
+            quietly("support", "answerCallbackQuery", {"callback_query_id": query["id"]})
         return
     msg = update.get("message") or {}
     chat = msg.get("chat") or {}

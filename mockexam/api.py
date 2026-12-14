@@ -983,13 +983,19 @@ class TelegramHookHandler(BaseHandler):
 
 
 class AdminTelegramPostHandler(AdminHandler):
-    """POST: put a post into the @testdayuz channel through @testdayuzbot. {"text", "photo_url"?, "button_text"?,
-    "button_url"?, "channel"? (another allowed channel)}; {"check": true} only checks it. GET (?channel=): whether the
-    bot can post there."""
+    """POST: put a post into a channel through @testdayuzbot. {"text", "photo_url"?, "button_text"?, "button_url"?,
+    "channel"?}; {"check": true} only checks it. While review is on, posts go to the test channel (@testdayofficial)
+    and the owner publishes them to @testdayuz with the button @testdaysupportbot sends; a post straight to @testdayuz
+    is refused (409). GET (?channel=): whether the bot can post there, and the posts since the last deploy."""
 
     async def get(self):
         await self.require_admin()
-        self.send_json(await in_thread(telegram_channel.status, telegram_bot.call, self.get_argument("channel", "")))
+        out = await in_thread(telegram_channel.status, telegram_bot.call, self.get_argument("channel", ""))
+        out["review"] = {"on": telegram_channel.review_on(), "channel": telegram_channel.review_channel(),
+                         "owner_chat_set": telegram_bot.owner_chat() is not None,
+                         "support_bot": telegram_bot.configured("support")}
+        out["posts"] = telegram_channel.recent_posts()
+        self.send_json(out)
 
     async def post(self):
         await self.require_admin()
@@ -1001,7 +1007,9 @@ class AdminTelegramPostHandler(AdminHandler):
                 return
             if not telegram_bot.configured("student"):
                 raise ApiError(503, "TELEGRAM_STUDENT_BOT_TOKEN is not set on this server.")
-            self.send_json(await in_thread(telegram_channel.post, telegram_bot.call, body))
+            self.send_json(await in_thread(telegram_channel.post, telegram_bot.call, body, telegram_bot.owner_chat()))
+        except telegram_channel.ReviewFirst as e:
+            raise ApiError(409, str(e))
         except telegram_channel.PostError as e:
             raise ApiError(400, str(e))
         except telegram_bot.TelegramError as e:

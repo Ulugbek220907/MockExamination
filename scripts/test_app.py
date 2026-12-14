@@ -59,7 +59,7 @@ os.environ["ADMIN_STATS_SECONDS"] = "0"
 
 from tornado.testing import AsyncHTTPTestCase  # noqa: E402
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, guard, telegram_bot, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
 from mockexam.db import SqliteDb, iso, now, parse_time  # noqa: E402
 from mockexam.files import LocalFiles  # noqa: E402
 import server  # noqa: E402
@@ -3583,6 +3583,8 @@ class TelegramTests(AccountApiBase):
             self.addCleanup(patcher.stop)
         telegram_bot._columns_cache.clear()
         telegram_bot._widgets_off_until = 0.0
+        telegram_channel._posts.clear()
+        telegram_channel._published.clear()
 
     def hook(self, bot, update, secret=None):
         return self.fetch(f"/api/telegram/hook/{bot}", method="POST", body=json.dumps(update),
@@ -3876,11 +3878,10 @@ class TelegramTests(AccountApiBase):
         r = self.admin("/api/admin/telegram/post", {"text": "Map labelling: 3 qoida", "button_text": "Bepul test",
                                                     "button_url": "https://www.testday.uz/#/tests/listening"})
         self.assertEqual(r.code, 200, r.body)
-        sent = self.said("sendMessage")[-1]
-        self.assertEqual(sent["chat_id"], "@testdayuz")
-        self.assertEqual(sent["text"], "Map labelling: 3 qoida")
+        sent = [p for p in self.said("sendMessage") if p["chat_id"] == "@testdayofficial"][-1]
+        self.assertEqual(sent["text"], "Map labelling: 3 qoida")     # review is on: the test channel first
         self.assertEqual(sent["reply_markup"]["inline_keyboard"][0][0]["url"], "https://www.testday.uz/#/tests/listening")
-        self.assertEqual(json.loads(r.body)["link"], f"https://t.me/testdayuz/{self.next_id}")
+        self.assertEqual(json.loads(r.body)["review"], "sent")
         # A photo goes with sendPhoto and a caption.
         self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Rasm", "photo_url": "https://www.testday.uz/og.png"}).code, 200)
         self.assertEqual(self.said("sendPhoto")[-1]["caption"], "Rasm")
@@ -3890,13 +3891,103 @@ class TelegramTests(AccountApiBase):
                     {"text": "a", "button_text": "Go", "button_url": "https://evil.example/"},
                     {"text": "a", "button_text": "Go"}, {"text": "a", "photo_url": "http://www.testday.uz/a.png"}):
             self.assertEqual(self.admin("/api/admin/telegram/post", bad).code, 400, bad)
-        # Another allowed channel; anything else is refused.
-        self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "testdayofficial"}).code, 200)
-        self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayofficial")
+        # Straight to the main channel is refused while review is on; anything else not allowed is refused too.
+        r = self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "@testdayuz"})
+        self.assertEqual(r.code, 409, r.body)
+        self.assertIn("@testdayofficial", json.loads(r.body)["error"])
         self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "@someone_else"}).code, 400)
         # "check" only checks.
         self.assertEqual(json.loads(self.admin("/api/admin/telegram/post", {"text": "abc", "check": True}).body)["length"], 3)
-        self.assertEqual(len(self.calls), before + 1)       # only the @testdayofficial post reached Telegram
+        self.assertEqual(len(self.calls), before)
+        # With review off, posts go to the main channel, as before, and the owner is not asked.
+        asked = len([p for p in self.said("sendMessage") if p["chat_id"] == 900])
+        with mock.patch.dict(os.environ, {"TELEGRAM_REVIEW": "off"}):
+            r = self.admin("/api/admin/telegram/post", {"text": "Kanalga"})
+            self.assertEqual(r.code, 200, r.body)
+            self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayuz")
+            self.assertEqual(json.loads(r.body), {"message_id": self.next_id, "link": f"https://t.me/testdayuz/{self.next_id}"})
+            self.assertEqual(self.admin("/api/admin/telegram/post", {"text": "Test", "channel": "testdayofficial"}).code, 200)
+            self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayofficial")
+            self.assertEqual(len([p for p in self.said("sendMessage") if p["chat_id"] == 900]), asked)
+
+    def tap(self, data, chat_id=900, message_id=77, text="📝 New post"):
+        return self.hook("support", {"update_id": 30, "callback_query": {
+            "id": f"q{len(self.calls)}", "from": {"id": chat_id}, "data": data,
+            "message": {"message_id": message_id, "chat": {"id": chat_id, "type": "private"}, "text": text}}})
+
+    def test_daily_post_goes_to_the_test_channel_and_the_owner_publishes_it(self):
+        r = self.admin("/api/admin/telegram/post", {"text": "Kunlik maslahat\n\nTest: https://testday.uz/?src=tg"})
+        self.assertEqual(r.code, 200, r.body)
+        test_id = json.loads(r.body)["message_id"]
+        self.assertEqual(json.loads(r.body)["link"], f"https://t.me/testdayofficial/{test_id}")
+        posted = [(b, p) for b, m, p in self.calls if m == "sendMessage"]
+        self.assertEqual(posted[0][0], "student")
+        self.assertEqual(posted[0][1]["chat_id"], "@testdayofficial")
+        self.assertTrue(posted[0][1]["link_preview_options"]["is_disabled"])
+        # The owner is sent the link with Publish and Skip, by the support bot.
+        bot, note = posted[1]
+        self.assertEqual((bot, note["chat_id"]), ("support", 900))
+        self.assertIn(f"https://t.me/testdayofficial/{test_id}", note["text"])
+        self.assertIn("Kunlik maslahat", note["text"])
+        buttons = note["reply_markup"]["inline_keyboard"][0]
+        self.assertEqual([b["callback_data"] for b in buttons], [f"pub:{test_id}", f"skip:{test_id}"])
+        self.assertIn("@testdayuz", buttons[0]["text"])
+        # Someone else's chat cannot publish.
+        self.tap(f"pub:{test_id}", chat_id=55)
+        self.assertFalse(self.said("copyMessage"))
+        self.assertTrue(self.said("answerCallbackQuery")[-1]["show_alert"])
+        # The owner's tap copies the test post, as it is then, into the main channel, once.
+        self.tap(f"pub:{test_id}", text=note["text"])
+        copy = self.said("copyMessage")
+        self.assertEqual(copy, [{"chat_id": "@testdayuz", "from_chat_id": "@testdayofficial", "message_id": test_id}])
+        self.assertEqual([b for b, m, p in self.calls if m == "copyMessage"], ["student"])
+        edit = self.said("editMessageText")[-1]
+        self.assertEqual((edit["chat_id"], edit["message_id"]), (900, 77))
+        self.assertTrue(edit["text"].startswith(note["text"]))
+        self.assertRegex(edit["text"], r"✅ Published: https://t\.me/testdayuz/\d+$")
+        self.assertNotIn("reply_markup", edit)                  # the buttons are gone
+        self.assertEqual(self.said("answerCallbackQuery")[-1]["text"], "Published ✅")
+        self.tap(f"pub:{test_id}")
+        self.assertEqual(len(self.said("copyMessage")), 1)
+        self.assertEqual(self.said("answerCallbackQuery")[-1]["text"], "Already published.")
+        # The admin API shows the post and what happened to it.
+        posts = json.loads(self.admin("/api/admin/telegram/post").body)["posts"]
+        self.assertEqual(len(posts), 1)
+        self.assertEqual((posts[0]["message_id"], posts[0]["review"]), (test_id, "sent"))
+        self.assertRegex(posts[0]["published"], r"^https://t\.me/testdayuz/\d+$")
+
+    def test_daily_post_skip_failure_and_no_owner(self):
+        test_id = json.loads(self.admin("/api/admin/telegram/post", {"text": "Ikkinchi post"}).body)["message_id"]
+        self.tap(f"skip:{test_id}")
+        self.assertFalse(self.said("copyMessage"))
+        self.assertIn("Skipped", self.said("editMessageText")[-1]["text"])
+        self.assertTrue(json.loads(self.admin("/api/admin/telegram/post").body)["posts"][0]["skipped"])
+        # Telegram refusing the copy: the owner is told why and the buttons stay.
+        test_id = json.loads(self.admin("/api/admin/telegram/post", {"text": "Uchinchi post"}).body)["message_id"]
+        edits = len(self.said("editMessageText"))
+        real = telegram_bot.call
+
+        def refusing(bot, method, payload=None, timeout=10):
+            if method == "copyMessage":
+                raise telegram_bot.TelegramError("copyMessage: Bad Request: message to copy not found", 400)
+            return real(bot, method, payload, timeout)
+        with mock.patch.object(telegram_bot, "call", refusing):
+            self.tap(f"pub:{test_id}")
+        alert = self.said("answerCallbackQuery")[-1]
+        self.assertTrue(alert["show_alert"])
+        self.assertIn("not found", alert["text"])
+        self.assertEqual(len(self.said("editMessageText")), edits)
+        # ...and a second tap, once Telegram allows it, publishes.
+        self.tap(f"pub:{test_id}")
+        self.assertEqual(len(self.said("copyMessage")), 1)
+        # Other buttons on the support bot only stop spinning.
+        self.tap("k1")
+        self.assertNotIn("text", self.said("answerCallbackQuery")[-1])
+        # No owner chat: the post is in the test channel and the answer says the owner was not told.
+        with mock.patch.dict(os.environ, {"TELEGRAM_ADMIN_CHAT_ID": ""}):
+            r = json.loads(self.admin("/api/admin/telegram/post", {"text": "Egasiz"}).body)
+        self.assertEqual(r["review"], "not sent: TELEGRAM_ADMIN_CHAT_ID is not set")
+        self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayofficial")
 
     def group_message(self, text, reply_to=None, thread=None, sender=None, message_id=77):
         msg = {"message_id": message_id, "chat": {"id": -100500, "type": "supergroup"},
