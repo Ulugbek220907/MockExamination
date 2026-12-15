@@ -1007,7 +1007,7 @@ class AdminTelegramPostHandler(AdminHandler):
                 return
             if not telegram_bot.configured("student"):
                 raise ApiError(503, "TELEGRAM_STUDENT_BOT_TOKEN is not set on this server.")
-            self.send_json(await in_thread(telegram_channel.post, telegram_bot.call, body, telegram_bot.owner_chat()))
+            self.send_json(await in_thread(telegram_channel.post, telegram_bot.call_logged, body, telegram_bot.owner_chat()))
         except telegram_channel.ReviewFirst as e:
             raise ApiError(409, str(e))
         except telegram_channel.PostError as e:

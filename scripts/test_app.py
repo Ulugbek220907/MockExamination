@@ -3585,6 +3585,11 @@ class TelegramTests(AccountApiBase):
         telegram_bot._widgets_off_until = 0.0
         telegram_channel._posts.clear()
         telegram_channel._published.clear()
+        telegram_channel._skipped.clear()
+        self.timers = []                                       # auto-publish timers, run by hand
+        patcher = mock.patch.object(telegram_channel, "_schedule", lambda seconds, fn: self.timers.append((seconds, fn)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def hook(self, bot, update, secret=None):
         return self.fetch(f"/api/telegram/hook/{bot}", method="POST", body=json.dumps(update),
@@ -3932,6 +3937,8 @@ class TelegramTests(AccountApiBase):
         buttons = note["reply_markup"]["inline_keyboard"][0]
         self.assertEqual([b["callback_data"] for b in buttons], [f"pub:{test_id}", f"skip:{test_id}"])
         self.assertIn("@testdayuz", buttons[0]["text"])
+        self.assertIn("by itself at", note["text"])            # it goes out after 2 hours unless skipped
+        self.assertEqual([s for s, fn in self.timers], [120 * 60])
         # Someone else's chat cannot publish.
         self.tap(f"pub:{test_id}", chat_id=55)
         self.assertFalse(self.said("copyMessage"))
@@ -3988,6 +3995,80 @@ class TelegramTests(AccountApiBase):
             r = json.loads(self.admin("/api/admin/telegram/post", {"text": "Egasiz"}).body)
         self.assertEqual(r["review"], "not sent: TELEGRAM_ADMIN_CHAT_ID is not set")
         self.assertEqual(self.said("sendMessage")[-1]["chat_id"], "@testdayofficial")
+
+    def test_daily_post_goes_out_by_itself_unless_skipped(self):
+        r = json.loads(self.admin("/api/admin/telegram/post", {"text": "Avtomatik post"}).body)
+        test_id = r["message_id"]
+        self.assertAlmostEqual(r["auto_publish_at"], time.time() + 7200, delta=60)
+        note = [p for p in self.said("sendMessage") if p["chat_id"] == 900][-1]
+        owner_msg = self.next_id                                # the fake gives the owner's message this id
+        (seconds, fire), = self.timers
+        fire()
+        self.assertEqual(self.said("copyMessage"), [{"chat_id": "@testdayuz", "from_chat_id": "@testdayofficial",
+                                                     "message_id": test_id}])
+        edit = self.said("editMessageText")[-1]
+        self.assertEqual((edit["chat_id"], edit["message_id"]), (900, owner_msg))
+        self.assertTrue(edit["text"].startswith(note["text"]))
+        self.assertIn("Published by itself", edit["text"])
+        self.assertRegex(json.loads(self.admin("/api/admin/telegram/post").body)["posts"][0]["published"],
+                         r"^https://t\.me/testdayuz/\d+$")
+        # A tap after that only shows the link; the timer firing twice does nothing.
+        self.tap(f"pub:{test_id}")
+        fire()
+        self.assertEqual(len(self.said("copyMessage")), 1)
+        # Skipped posts never go out; with auto-publish off there is no timer.
+        self.timers.clear()
+        test_id = json.loads(self.admin("/api/admin/telegram/post", {"text": "Kerakmas"}).body)["message_id"]
+        self.tap(f"skip:{test_id}")
+        self.timers[0][1]()
+        self.assertEqual(len(self.said("copyMessage")), 1)
+        with mock.patch.dict(os.environ, {"TELEGRAM_AUTO_PUBLISH_MINUTES": "0"}):
+            r = json.loads(self.admin("/api/admin/telegram/post", {"text": "Qo'lda"}).body)
+        self.assertNotIn("auto_publish_at", r)
+        self.assertEqual(len(self.timers), 1)
+        self.assertIn("Publish copies it", [p for p in self.said("sendMessage") if p["chat_id"] == 900][-1]["text"])
+        # A copy Telegram refuses when the timer fires is logged; the buttons stay for the owner.
+        self.timers.clear()
+        test_id = json.loads(self.admin("/api/admin/telegram/post", {"text": "Xato"}).body)["message_id"]
+        edits = len(self.said("editMessageText"))
+        real = telegram_bot.call
+
+        def refusing(bot, method, payload=None, timeout=10):
+            if method == "copyMessage":
+                raise telegram_bot.TelegramError("copyMessage: Bad Request: message to copy not found", 400)
+            return real(bot, method, payload, timeout)
+        with mock.patch.object(telegram_bot, "call", refusing):
+            self.timers[0][1]()
+        self.assertEqual(len(self.said("editMessageText")), edits)
+        self.assertIsNone(json.loads(self.admin("/api/admin/telegram/post").body)["posts"][-1]["published"])
+
+    def test_quiz_poll_post(self):
+        quiz = {"question": "«Kutubxonada 5000 ta kitob bor.» Javob?", "options": ["True", "False", "Not Given"],
+                "correct": 2, "explanation": "Matnda kitoblar soni aytilmagan, shuning uchun Not Given."}
+        r = self.admin("/api/admin/telegram/post", {"poll": quiz})
+        self.assertEqual(r.code, 200, r.body)
+        poll = self.said("sendPoll")[-1]
+        self.assertEqual(poll["chat_id"], "@testdayofficial")
+        self.assertEqual((poll["type"], poll["correct_option_id"], poll["is_anonymous"]), ("quiz", 2, True))
+        self.assertEqual([o["text"] for o in poll["options"]], ["True", "False", "Not Given"])
+        self.assertEqual(poll["explanation"], quiz["explanation"])
+        note = [p for p in self.said("sendMessage") if p["chat_id"] == 900][-1]["text"]
+        self.assertIn("New quiz", note)
+        self.assertIn("Kutubxonada", note)
+        self.assertTrue(json.loads(self.admin("/api/admin/telegram/post").body)["posts"][0]["poll"])
+        # The owner's Publish copies the quiz like any post.
+        self.tap(f"pub:{json.loads(r.body)['message_id']}")
+        self.assertEqual(len(self.said("copyMessage")), 1)
+        # Broken quizzes are refused before Telegram is called.
+        before = len(self.calls)
+        for bad in ({**quiz, "options": ["Faqat bitta"]}, {**quiz, "correct": 3}, {**quiz, "correct": None},
+                    {**quiz, "question": ""}, {**quiz, "explanation": "x" * 201}, {**quiz, "options": ["x" * 101, "b"]},
+                    "not a quiz"):
+            self.assertEqual(self.admin("/api/admin/telegram/post", {"poll": bad}).code, 400, bad)
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"poll": quiz, "text": "va matn"}).code, 400)
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"poll": quiz, "button_text": "Go",
+                                                                 "button_url": "https://www.testday.uz/"}).code, 400)
+        self.assertEqual(len(self.calls), before)
 
     def group_message(self, text, reply_to=None, thread=None, sender=None, message_id=77):
         msg = {"message_id": message_id, "chat": {"id": -100500, "type": "supergroup"},

@@ -47,13 +47,17 @@ written here: they live only on Render and in the Claude environment's network s
 
 ## Scheduled tasks (fresh session each run, push notification)
 - **TestDay daily report**: 08:41 Tashkent. Website, orders, feedback, Telegram (posts, comments), Instagram.
-- **TestDay weekly reel review**: Sundays 09:36 Tashkent. Ranks reels, recommends the next 2 reels and a post.
+- **TestDay weekly analysis**: Sundays 09:36 Tashkent. Each reel's skip rate, watch time, length, saves, shares and
+  hook; the week's Telegram posts and their views; competitors' best posts; what to make next under the hook rules.
 - Both are read only.
-- **Daily Telegram post**: 09:42 Tashkent. Writes one short Uzbek IELTS tip and posts it to @testdayofficial only;
-  the owner publishes it to @testdayuz with the button.
+- **Daily Telegram post**: 17:42 Tashkent. Writes one Uzbek post (a quiz or a one-problem tip) and posts it to
+  @testdayofficial; the owner can Publish or Skip, and untouched it goes to @testdayuz by itself at about 19:42.
 
 ## Rules the owner set
 - Never paste, print or commit secrets. The owner enters keys on Render or in the environment settings.
 - Claude may merge its own PRs into `main` after tests pass (the owner said so). Work on the session's branch.
 - Don't open extra Claude chats for checks. Don't scrape Instagram; use the official API.
 - Reels: educational, Uzbek voiceover, real TestDay screens; the owner approves before anything is published.
+- Reels are 30–40 seconds. The hook names ONE problem, in Uzbek, as a question ("Listeningda xarita savolida adashib
+  qolasizmi?"): big text on the first frame, the voice from 0 s, no English speech, one fix. The owner's AI skit
+  videos are not to be used. (Our 60-second reels lost 50–66% of viewers in the first 3 seconds.)
