@@ -5,8 +5,10 @@ The TestDay Telegram channel (@testdayuz), run by @testdayuzbot.
                button into a channel. The daily scheduled task writes the post and calls this.
   review       Posts go to the test channel first (TELEGRAM_REVIEW_CHANNEL, @testdayofficial). The owner then gets a
                message from @testdaysupportbot with Publish and Skip buttons; Publish copies the test post, as it
-               looks then (edits included), into @testdayuz. Posting straight to @testdayuz is refused unless
-               TELEGRAM_REVIEW=off. The last POSTS_KEPT posts and what happened to them are kept in memory.
+               looks then (edits included), into @testdayuz. Untouched, it goes out by itself after
+               TELEGRAM_AUTO_PUBLISH_MINUTES (120; a deploy in between drops the timer). Posting straight to
+               @testdayuz is refused unless TELEGRAM_REVIEW=off. The last POSTS_KEPT posts are kept in memory.
+  quizzes      {"poll": {"question", "options", "correct", "explanation"}} posts a Telegram quiz instead of a text.
   comments     Comments under channel posts arrive in the channel's discussion group. The bot (an admin there, so it
                sees every message) answers questions with the support agent, briefly and in public; anything a
                person must act on goes to the owner like a support problem, and the student is pointed to
@@ -109,13 +111,51 @@ class ReviewFirst(PostError):
     """A post sent straight to the main channel while review is on."""
 
 
+def auto_publish_minutes():
+    """Minutes after which a test post nobody skipped goes to the main channel by itself (TELEGRAM_AUTO_PUBLISH_MINUTES,
+    120 by default; 0 or "off" waits for the owner's Publish tap)."""
+    value = os.environ.get("TELEGRAM_AUTO_PUBLISH_MINUTES", "").strip().lower()
+    if value in ("off", "no", "false"):
+        return 0
+    try:
+        return max(0, min(int(value or 120), 24 * 60))
+    except ValueError:
+        return 120
+
+
+def _check_poll(poll):
+    """A quiz: {"question", "options" (2–10), "correct" (index), "explanation"?}."""
+    if not isinstance(poll, dict):
+        raise PostError("poll must be an object.")
+    question = str(poll.get("question") or "").strip()
+    options = [str(o).strip() for o in (poll.get("options") or []) if str(o).strip()]
+    explanation = str(poll.get("explanation") or "").strip()
+    if not question or len(question) > 300:
+        raise PostError("The quiz needs a question of 1–300 characters.")
+    if not 2 <= len(options) <= 10 or any(len(o) > 100 for o in options):
+        raise PostError("The quiz needs 2–10 options of 1–100 characters.")
+    try:
+        correct = int(poll.get("correct"))
+    except (TypeError, ValueError):
+        raise PostError("The quiz needs \"correct\": the index of the right option (0 is the first).") from None
+    if not 0 <= correct < len(options):
+        raise PostError("\"correct\" must be the index of one of the options (0 is the first).")
+    if len(explanation) > 200:
+        raise PostError("The explanation is too long (200 characters at most).")
+    return {"question": question, "options": options, "correct": correct, "explanation": explanation}
+
+
 def check_post(body):
-    """The post the admin endpoint was sent, checked: {"text", "photo_url", "button"} or PostError."""
+    """The post the admin endpoint was sent, checked: {"text", "photo_url", "button", "poll", "channel"} or PostError.
+    A post is a text, a photo with a caption, or a quiz poll."""
     if not isinstance(body, dict):
         raise PostError("Send a JSON object.")
+    poll = _check_poll(body["poll"]) if body.get("poll") else None
     text = str(body.get("text") or "").strip()
     photo = str(body.get("photo_url") or "").strip()
-    if not text:
+    if poll and (text or photo):
+        raise PostError("A quiz poll is a post of its own: send it without text or photo_url.")
+    if not text and not poll:
         raise PostError("The post needs a text.")
     limit = MAX_CAPTION if photo else MAX_TEXT
     if len(text) > limit:
@@ -126,6 +166,8 @@ def check_post(body):
     button = None
     label, url = str(body.get("button_text") or "").strip(), str(body.get("button_url") or "").strip()
     if label or url:
+        if poll:
+            raise PostError("A quiz poll cannot have a button.")
         if not (label and url):
             raise PostError("A button needs both button_text and button_url.")
         if len(label) > 64:
@@ -135,23 +177,39 @@ def check_post(body):
         button = {"text": label, "url": url}
     target = pick_channel(body.get("channel"))
     if review_on() and target == _norm(channel()) and target != review_channel():
-        raise ReviewFirst(f"Posts go to {review_channel()} first. The owner checks it there and publishes it to "
-                          f"{channel()} with the Publish button that @testdaysupportbot sends them.")
-    return {"text": text, "photo_url": photo, "button": button, "channel": target}
+        raise ReviewFirst(f"Posts go to {review_channel()} first. The owner checks it there; it goes to "
+                          f"{channel()} with the Publish button, or by itself later unless the owner taps Skip.")
+    return {"text": text or (poll or {}).get("question", ""), "photo_url": photo, "button": button, "poll": poll,
+            "channel": target}
 
 
 def _link(chat, message_id):
     return f"https://t.me/{chat[1:]}/{message_id}" if message_id and str(chat).startswith("@") else None
 
 
+def _schedule(seconds, fn):
+    """Runs fn once after `seconds` (in memory: a deploy in between drops it). Tests replace this."""
+    timer = threading.Timer(seconds, fn)
+    timer.daemon = True
+    timer.start()
+
+
 def post(call, body, owner=None):
     """Puts one checked post into a channel through `call(bot, method, payload)`. A post in the test channel is then
-    sent to the owner's chat (`owner`) with Publish and Skip buttons. Returns {"message_id", "link", "review"?}."""
+    sent to the owner's chat (`owner`) with Publish and Skip buttons, and goes to the main channel by itself after
+    auto_publish_minutes() unless the owner skips it. Returns {"message_id", "link", "review"?, "auto_publish_at"?}."""
     p = check_post(body)
     payload = {"chat_id": p["channel"]}
     if p["button"]:
         payload["reply_markup"] = {"inline_keyboard": [[p["button"]]]}
-    if p["photo_url"]:
+    if p["poll"]:
+        q = p["poll"]
+        poll = {**payload, "question": q["question"], "options": [{"text": o} for o in q["options"]],
+                "type": "quiz", "correct_option_id": q["correct"], "is_anonymous": True}
+        if q["explanation"]:
+            poll["explanation"] = q["explanation"]
+        sent = call("student", "sendPoll", poll)
+    elif p["photo_url"]:
         sent = call("student", "sendPhoto", {**payload, "photo": p["photo_url"], "caption": p["text"]})
     else:
         sent = call("student", "sendMessage", {**payload, "text": p["text"],
@@ -160,36 +218,59 @@ def post(call, body, owner=None):
     link = _link(p["channel"], message_id)
     log.info("Telegram channel: posted message %s to %s", message_id, p["channel"])
     row = {"at": time.time(), "channel": p["channel"], "message_id": message_id, "link": link, "text": p["text"],
-           "photo": bool(p["photo_url"]), "review": None, "published": None, "skipped": False}
+           "photo": bool(p["photo_url"]), "poll": bool(p["poll"]), "review": None, "published": None,
+           "skipped": False, "auto_publish_at": None}
     out = {"message_id": message_id, "link": link}
     if p["channel"] == review_channel() and message_id and review_on():
-        row["review"] = out["review"] = _ask_owner(call, owner, message_id, link, p["text"])
+        minutes = auto_publish_minutes()
+        when = time.time() + minutes * 60 if minutes else None
+        status, note = _ask_owner(call, owner, message_id, link, p["text"], when, poll=bool(p["poll"]))
+        row["review"] = out["review"] = status
+        row["owner_note"] = note
+        if when and status == "sent":
+            row["auto_publish_at"] = out["auto_publish_at"] = when
+            _schedule(minutes * 60, lambda: _auto_publish(call, message_id))
     with _lock:
         _posts.append(row)
     return out
 
 
-def _ask_owner(call, owner, message_id, link, text):
-    """The owner gets the test post's link with Publish and Skip buttons. Returns "sent" or why it was not sent."""
+def _tashkent(ts):
+    return time.strftime("%H:%M", time.gmtime(ts + 5 * 3600))
+
+
+def _ask_owner(call, owner, message_id, link, text, when=None, poll=False):
+    """The owner gets the test post's link with Publish and Skip buttons. Returns ("sent" or why not, the message)."""
     if owner is None:
-        return "not sent: TELEGRAM_ADMIN_CHAT_ID is not set"
+        return "not sent: TELEGRAM_ADMIN_CHAT_ID is not set", None
     first = text.strip().splitlines()[0][:120] if text.strip() else ""
-    note = (f"📝 New post in {review_channel()}, waiting for you:\n{link or review_channel()}\n\n"
-            f"«{first}»\n\nCheck it there (you can edit it there too). "
-            f"Publish copies it to {channel()} exactly as it looks then.")
+    kind = "quiz" if poll else "post"
+    later = (f"It goes to {channel()} by itself at {_tashkent(when)} (Tashkent) unless you tap Skip; "
+             f"Publish sends it now." if when else f"Publish copies it to {channel()} exactly as it looks then.")
+    note = (f"📝 New {kind} in {review_channel()}:\n{link or review_channel()}\n\n«{first}»\n\n"
+            f"Check it there (you can edit it there too). {later}")
     keyboard = [[{"text": f"✅ Publish to {channel()}", "callback_data": f"pub:{message_id}"},
                  {"text": "✖ Skip", "callback_data": f"skip:{message_id}"}]]
     try:
-        call("support", "sendMessage", {"chat_id": owner, "text": note, "reply_markup": {"inline_keyboard": keyboard}})
+        sent = call("support", "sendMessage", {"chat_id": owner, "text": note,
+                                               "reply_markup": {"inline_keyboard": keyboard}})
     except Exception as e:  # noqa: BLE001 — the post is in the test channel; the answer says the owner was not told
         log.warning("Telegram channel: could not send the post to the owner: %s", e)
-        return f"not sent: {e}"
-    return "sent"
+        return f"not sent: {e}", None
+    return "sent", {"chat_id": owner, "message_id": (sent or {}).get("message_id"), "text": note}
 
 
 def recent_posts():
     with _lock:
-        return [dict(r) for r in _posts]
+        return [{k: v for k, v in r.items() if k != "owner_note"} for r in _posts]
+
+
+def _row(message_id):
+    with _lock:
+        for row in _posts:
+            if row["channel"] == review_channel() and row["message_id"] == message_id:
+                return row
+    return None
 
 
 def _mark(message_id, **changes):
@@ -199,13 +280,62 @@ def _mark(message_id, **changes):
                 row.update(changes)
 
 
+def _close_note(call, chat_id, message_id, text, line):
+    """The owner's message keeps its text, loses its buttons and says what happened."""
+    if not (chat_id and message_id):
+        return
+    try:
+        call("support", "editMessageText", {"chat_id": chat_id, "message_id": message_id,
+                                            "text": f"{text or ''}\n\n{line}".strip()})
+    except Exception as e:  # noqa: BLE001
+        log.warning("Telegram channel: could not update the owner's message: %s", e)
+
+
+def _publish(call, test_id):
+    """Copies test post `test_id` into the main channel once. Returns (link, already) or raises what Telegram said.
+    Call with _publish_lock held."""
+    done = _published.get(test_id)
+    if done:
+        return done, True
+    sent = call("student", "copyMessage", {"chat_id": channel(), "from_chat_id": review_channel(),
+                                           "message_id": test_id})
+    link = _link(_norm(channel()), (sent or {}).get("message_id")) or channel()
+    _published[test_id] = link
+    if len(_published) > 500:
+        for k in list(_published)[:250]:
+            del _published[k]
+    return link, False
+
+
+def _auto_publish(call, test_id):
+    """The review window ended: publish the test post unless it was skipped or published. Never raises."""
+    try:
+        row = _row(test_id)
+        if row is None or row.get("skipped"):
+            return
+        with _publish_lock:
+            if test_id in _skipped:
+                return
+            link, already = _publish(call, test_id)
+        if already:
+            return
+        _mark(test_id, published=link)
+        log.info("Telegram channel: published test post %s by itself as %s", test_id, link)
+        note = row.get("owner_note") or {}
+        _close_note(call, note.get("chat_id"), note.get("message_id"), note.get("text"),
+                    f"✅ Published by itself: {link}")
+    except Exception as e:  # noqa: BLE001
+        log.warning("Telegram channel: could not publish post %s by itself: %s", test_id, e)
+
+
 _REVIEW_DATA = re.compile(r"^(pub|skip):(\d{1,12})$")
+_skipped = set()
 
 
 def handle_review(call, owner, query):
     """A tap on Publish or Skip under a post the owner was sent. Returns False for any other button.
-    Publish copies the test post into the main channel once (a second tap shows the link); only the owner's chat
-    may publish."""
+    Publish copies the test post into the main channel once (a second tap shows the link); Skip stops it from going
+    out by itself; only the owner's chat may tap them."""
     found = _REVIEW_DATA.match(str(query.get("data") or ""))
     if not found:
         return False
@@ -221,12 +351,7 @@ def handle_review(call, owner, query):
             log.warning("Telegram channel: could not answer a button tap: %s", e)
 
     def close(line):
-        """The owner's message keeps its text, loses its buttons and says what happened."""
-        try:
-            call("support", "editMessageText", {"chat_id": chat_id, "message_id": msg.get("message_id"),
-                                                "text": f"{msg.get('text') or ''}\n\n{line}".strip()})
-        except Exception as e:  # noqa: BLE001
-            log.warning("Telegram channel: could not update the owner's message: %s", e)
+        _close_note(call, chat_id, msg.get("message_id"), msg.get("text"), line)
 
     if owner is None or chat_id != owner:
         answer("Only the owner can publish posts.", alert=True)
@@ -238,23 +363,19 @@ def handle_review(call, owner, query):
             close(f"✅ Published: {done}")
             return True
         if action == "skip":
+            _skipped.add(test_id)
             _mark(test_id, skipped=True)
             answer("Skipped.")
             close(f"✖ Skipped. It stays only in {review_channel()}.")
             return True
+        _skipped.discard(test_id)
         try:
-            sent = call("student", "copyMessage", {"chat_id": channel(), "from_chat_id": review_channel(),
-                                                   "message_id": test_id})
+            link, _ = _publish(call, test_id)
         except Exception as e:  # noqa: BLE001 — the owner sees why and can tap again
             log.warning("Telegram channel: could not publish post %s: %s", test_id, e)
             answer(f"Could not publish: {e}", alert=True)
             return True
-        link = _link(_norm(channel()), (sent or {}).get("message_id")) or channel()
-        _published[test_id] = link
-        if len(_published) > 500:
-            for k in list(_published)[:250]:
-                del _published[k]
-    _mark(test_id, published=link)
+    _mark(test_id, published=link, skipped=False)
     log.info("Telegram channel: published test post %s as %s", test_id, link)
     answer("Published ✅")
     close(f"✅ Published: {link}")
