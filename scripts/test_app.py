@@ -59,7 +59,7 @@ os.environ["ADMIN_STATS_SECONDS"] = "0"
 
 from tornado.testing import AsyncHTTPTestCase  # noqa: E402
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, instagram_reels, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
 from mockexam.db import SqliteDb, iso, now, parse_time  # noqa: E402
 from mockexam.files import LocalFiles  # noqa: E402
 import server  # noqa: E402
@@ -5109,6 +5109,150 @@ class GrowthTests(AccountApiBase):
         while time.time() < end and not db.select("product_events", {"client_id": client}):
             time.sleep(0.02)
         self.assertEqual(db.select("product_events", {"client_id": client})[0]["detail"], "instagram")
+
+
+class InstagramReelTests(AccountApiBase):
+    """The daily Instagram reel (mockexam/instagram_reels.py): one a day, in order, never twice."""
+
+    TASHKENT = datetime.timezone(datetime.timedelta(hours=5))
+
+    def setUp(self):
+        super().setUp()
+        instagram_reels._failures.clear()
+        instagram_reels._last.update(at=None, error=None, posted=None)
+
+    def at(self, day, hour, minute=0):
+        return datetime.datetime(2026, 12, day, hour, minute, tzinfo=self.TASHKENT).timestamp()
+
+    def fake(self, posted=(), status=("IN_PROGRESS", "FINISHED")):
+        """A Graph API with the account's posts; publishing adds one. Returns (get, post, calls, media)."""
+        queue = instagram_reels.queue()
+        media = [{"id": "old", "caption": "Listeningda xarita savolida adashasizmi? 🗺️\n\n#ielts", "timestamp": "2026-12-12T14:20:50+0000",
+                  "permalink": "https://www.instagram.com/reel/map/"}]
+        for i, when in posted:
+            media.insert(0, {"id": f"m{i}", "caption": queue[i]["caption"], "permalink": f"https://www.instagram.com/reel/{i}/",
+                             "timestamp": datetime.datetime.fromtimestamp(when, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")})
+        calls, steps, clock = [], list(status), {"now": None}
+
+        def get(path, params=None):
+            calls.append(("GET", path, params))
+            if path.endswith("/media"):
+                return {"data": list(media)}
+            if path == "c1":
+                return {"status_code": steps.pop(0) if len(steps) > 1 else steps[0]}
+            if path.endswith("/content_publishing_limit"):
+                return {"data": [{"quota_usage": 1}]}
+            return {"permalink": f"https://www.instagram.com/reel/{path}/"}
+
+        def post(path, params=None):
+            calls.append(("POST", path, params))
+            if path.endswith("/media"):
+                return {"id": "c1"}
+            caption = next(c[2]["caption"] for c in calls if c[0] == "POST" and c[1].endswith("/media"))
+            when = clock["now"]
+            media.insert(0, {"id": "new", "caption": caption, "permalink": "https://www.instagram.com/reel/new/",
+                             "timestamp": datetime.datetime.fromtimestamp(when, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")})
+            return {"id": "new"}
+        return get, post, calls, clock
+
+    def run_at(self, when, get, post, clock, **env):
+        clock["now"] = when
+        told = []
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "token-123", "INSTAGRAM_REELS": "on", "INSTAGRAM_REELS_TIME": "",
+                                          "INSTAGRAM_MEDIA_BASE": "", **env}), \
+                mock.patch.object(instagram, "get", get), mock.patch.object(instagram, "post", post):
+            out = instagram_reels.run_due(when, told.append, sleep=lambda s: None)
+        return out, told
+
+    def test_one_reel_a_day_in_order_inside_the_window(self):
+        get, post, calls, clock = self.fake(posted=[(0, self.at(15, 19, 2))])
+        self.assertEqual(self.run_at(self.at(16, 18, 30), get, post, clock), (None, []))   # before 19:00 Tashkent
+        self.assertEqual(calls, [])
+        out, told = self.run_at(self.at(16, 19, 4), get, post, clock)
+        queue = instagram_reels.queue()
+        self.assertEqual((out["n"], out["of"], out["link"]), (2, 12, "https://www.instagram.com/reel/new/"))
+        self.assertEqual(told, [out])
+        create = next(c for c in calls if c[0] == "POST" and c[1] == "17841410163335240/media")[2]
+        self.assertEqual(create, {"media_type": "REELS", "video_url": "https://www.testday.uz/reels/02-listening-spelling.mp4",
+                                  "caption": queue[1]["caption"], "share_to_feed": "true", "thumb_offset": 1500})
+        self.assertEqual(sum(1 for c in calls if c[1] == "c1"), 2)                          # waited for processing
+        self.assertIn(("POST", "17841410163335240/media_publish", {"creation_id": "c1"}), calls)
+        calls.clear()
+        self.assertEqual(self.run_at(self.at(16, 19, 30), get, post, clock), (None, []))   # today already has one
+        self.assertFalse([c for c in calls if c[0] == "POST"])
+        self.assertEqual(self.run_at(self.at(16, 22, 30), get, post, clock), (None, []))   # after the window
+        self.assertEqual(self.run_at(self.at(17, 19, 0), get, post, clock, INSTAGRAM_REELS="off"), (None, []))
+        out, _ = self.run_at(self.at(17, 19, 0), get, post, clock)
+        self.assertEqual(out["n"], 3)
+        out, _ = self.run_at(self.at(18, 21, 0), get, post, clock, INSTAGRAM_REELS_TIME="21:00",
+                             INSTAGRAM_MEDIA_BASE="https://cdn.example")
+        self.assertEqual(out["n"], 4)
+        self.assertEqual(next(c for c in reversed(calls) if c[1].endswith("/media") and c[0] == "POST")[2]["video_url"],
+                         "https://cdn.example/reels/04-reading-tfng.mp4")
+
+    def test_a_reel_posted_by_hand_today_counts_and_the_list_ends(self):
+        get, post, calls, clock = self.fake(posted=[(0, self.at(16, 10, 0))])
+        self.assertEqual(self.run_at(self.at(16, 19, 10), get, post, clock), (None, []))
+        everything = [(i, self.at(1, 12) + i * 86400) for i in range(12)]
+        get, post, calls, clock = self.fake(posted=everything)
+        self.assertEqual(self.run_at(self.at(20, 19, 10), get, post, clock), (None, []))
+        self.assertFalse([c for c in calls if c[0] == "POST"])
+
+    def test_failures_stop_for_the_day_and_tell_the_owner(self):
+        get, post, calls, clock = self.fake(status=("ERROR",))
+        with self.assertLogs("mockexam.instagram_reels", "WARNING") as logs:
+            for minute in (0, 10, 20, 30):
+                self.assertEqual(self.run_at(self.at(16, 19, minute), get, post, clock), (None, []))
+        self.assertEqual(sum(1 for c in calls if c[0] == "POST"), 3)       # the fourth tick does not try
+        self.assertEqual([r.levelname for r in logs.records], ["WARNING", "WARNING", "ERROR"])
+        self.assertIn("could not process the video", logs.records[-1].getMessage())
+        out, _ = self.run_at(self.at(17, 19, 0), get, post, clock)         # a new day starts afresh
+        self.assertIsNone(out)                                              # (the fake still says ERROR)
+        self.assertEqual(instagram_reels._failures[datetime.date(2026, 12, 17)], 1)
+
+    def test_post_sends_a_form_with_the_token_in_the_header_only(self):
+        seen = []
+
+        def answer(req, timeout=None):
+            seen.append(req)
+            return io.BytesIO(b'{"id": "c9"}')
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "secret-token-xyz"}), mock.patch.object(instagram.pool, "urlopen", answer):
+            self.assertEqual(instagram.post("17841410163335240/media", {"caption": "Savol? 📊\n#ielts", "media_type": "REELS"}), {"id": "c9"})
+        req = seen[0]
+        self.assertEqual((req.get_method(), req.full_url), ("POST", "https://graph.facebook.com/v21.0/17841410163335240/media"))
+        self.assertEqual(urllib.parse.parse_qs(req.data.decode()), {"caption": ["Savol? 📊\n#ielts"], "media_type": ["REELS"]})
+        self.assertEqual(req.get_header("Authorization"), "Bearer secret-token-xyz")
+        self.assertNotIn(b"secret-token-xyz", req.data)
+
+    def test_every_reel_in_the_list_is_on_the_site_with_a_caption_instagram_takes(self):
+        queue = instagram_reels.queue()
+        self.assertEqual(len(queue), 12)
+        firsts = [instagram_reels.first_line(r["caption"]) for r in queue]
+        self.assertEqual(len(set(firsts)), len(firsts))
+        for r in queue:
+            path = os.path.join(server.PUBLIC_DIR, r["file"])
+            self.assertTrue(os.path.isfile(path), path)
+            self.assertLess(os.path.getsize(path), 100 * 1024 * 1024)
+            self.assertLessEqual(len(r["caption"]), 2200)
+            self.assertLessEqual(r["caption"].count("#"), 30)
+            self.assertIn("testday.uz", r["caption"])
+        r = self.fetch("/" + queue[0]["file"], headers={"Range": "bytes=0-99"})
+        self.assertEqual((r.code, len(r.body)), (206, 100))
+        self.assertEqual(r.headers["Content-Type"], "video/mp4")
+
+    def test_status_is_for_admins(self):
+        self.assertEqual(self.call("GET", "/api/admin/instagram/reels")[0].code, 401)
+        get, post, calls, clock = self.fake(posted=[(0, self.at(15, 19, 2))])
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "token-123", "INSTAGRAM_REELS_TIME": ""}), \
+                mock.patch.object(instagram, "get", get), mock.patch.object(instagram, "post", post):
+            r = self.fetch("/api/admin/instagram/reels", headers={"Authorization": "Bearer test-admin-token"})
+        self.assertEqual(r.code, 200, r.body)
+        data = json.loads(r.body)
+        self.assertEqual((data["enabled"], data["time"], data["canPublish"], data["quotaUsage"]), (True, "19:00", True, 1))
+        self.assertEqual(len(data["reels"]), 12)
+        self.assertEqual((data["reels"][0]["posted"], data["reels"][0]["link"]), (True, "https://www.instagram.com/reel/0/"))
+        self.assertEqual(data["next"]["file"], "reels/02-listening-spelling.mp4")
+        self.assertFalse([c for c in calls if c[0] == "POST"])
 
 
 class AdminDatabaseLoadTests(AccountApiBase):

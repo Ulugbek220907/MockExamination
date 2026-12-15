@@ -40,6 +40,16 @@ written here: they live only on Render and in the Claude environment's network s
   `/insights?metric=reach,views,profile_views,website_clicks,accounts_engaged&period=day&metric_type=total_value&since=&until=`
   and `metric=follower_count&period=day` (new followers per day, last 30 days).
 - Best reel so far: Listening map labelling (12 Dec 2026): 12,497 views, 9,945 reach, 271 saves.
+- **Daily reel (from 16 Dec 2026):** the site itself posts one reel a day to @testdayuz from 19:00 Tashkent
+  (`mockexam/instagram_reels.py`, every 10 minutes from `server.py`). The reels are `public/reels/01…12-*.mp4`
+  (served at `https://www.testday.uz/reels/…`, the 30-second remakes), in the order and with the captions of
+  `mockexam/instagram_reels.json`. Nothing is stored: a reel counts as posted when a post on the account starts with
+  its caption's first line, and a Tashkent day that already has one gets no other. Render settings:
+  `INSTAGRAM_REELS=off` stops it, `INSTAGRAM_REELS_TIME=HH:MM` moves the start (a three-hour window). The owner gets
+  a line from @testdaysupportbot after each post; three failures in a day are logged as an error (Telegram alert).
+  Status: `GET /api/admin/instagram/reels` (the list, what is posted, the next time, `canPublish`). Posting needs
+  instagram_content_publish on `INSTAGRAM_TOKEN`. To add reels: put the mp4 (H.264, AAC 48 kHz, faststart) in
+  `public/reels/` and append it to the JSON; when the list is used up, posting simply stops.
 
 ## Claude environment "Ielt" (cloud)
 - Network secrets (Bearer, header Authorization): `www.testday.uz` path `/api/admin/` (= Render `ADMIN_TOKEN`),

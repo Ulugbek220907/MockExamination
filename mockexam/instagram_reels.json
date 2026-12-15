@@ -1,0 +1,65 @@
+{
+ "about": "Reels the site posts to Instagram, one a day, in this order (see mockexam/instagram_reels.py). A reel counts as posted when a post on the account starts with its caption's first line.",
+ "reels": [
+  {
+   "file": "reels/01-writing-task1.mp4",
+   "caption": "Task 1 da band 5 dan oshmayaptimi? 📊\n\n3 qadam:\n1. Yarim daqiqa grafikka qarang\n2. Raqamsiz umumiy xulosa (overview) yozing\n3. Raqamlar keyin\n\nBitta ishingizni AI bepul baholaydi (akkaunt bilan) — testday.uz (havola profilda)\n\n#ielts #ieltswriting #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/02-listening-spelling.mp4",
+   "caption": "Listeningda bitta harf uchun ball yoʻqotasizmi? ✏️\n\n2 qadam:\n1. Soʻz limitini belgilang\n2. Oxirgi 2 daqiqada imloni tekshiring\n\nBepul Listening testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltslistening #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/03-overall-band.mp4",
+   "caption": "Overall'ingiz yarim bandga yetmay qoldimi? 🧮\n\n3 qadam:\n1. Kerakli yigʻindini biling\n2. Overall 7 uchun toʻrtta band yigʻindisi 27 boʻlsa yetadi\n3. Eng yaqin yarim bandni toping — Listeningda baʼzan atigi 2 ta javob\n\nBand kalkulyatori bepul, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltsband #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/04-reading-tfng.mp4",
+   "caption": "Not Given bilan False'ni adashtirasizmi? 🤔\n\n3 qadam:\n1. Kalit soʻzni toping\n2. Matn teskarisini aytyaptimi yoki umuman aytmayaptimi?\n3. Faqat matnga ishoning, oʻz bilimingizga emas\n\nBepul Reading testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltsreading #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/05-speaking.mp4",
+   "caption": "Part 2 da bir daqiqadan keyin jim qolasizmi? 🎤\n\n3 qadam:\n1. Bitta kalit soʻz tanlang\n2. Qayer, qachon, nima, nega\n3. Har biriga yarim daqiqa\n\nBitta Speaking testingizni AI bepul baholaydi (akkaunt bilan) — testday.uz (havola profilda)\n\n#ielts #ieltsspeaking #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/06-writing-word-count.mp4",
+   "caption": "Task 2 da soʻzlar 250 dan kam chiqyaptimi? 📝\n\n3 qadam:\n1. Soʻzlarni oldindan rejalang\n2. Kirish 40, ikki body 90 dan, xulosa 30 — jami 250\n3. Qatorga 10 soʻz sigʻsa, 25 qator yetadi\n\nBepul Writing testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltswriting #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/07-reading.mp4",
+   "caption": "Reading'da vaqtingiz yetmay qolyaptimi? ⏱️\n\n3 qadam:\n1. Savoldagi kalit soʻzni belgilang\n2. Matndan shu soʻzni qidiring va atrofini oʻqing\n3. Topilmasa — keyingisiga oʻting\n\nBepul Reading testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltsreading #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/08-part1.mp4",
+   "caption": "Speaking Part 1 da bir soʻz bilan javob berasizmi? 🗣️\n\n3 qadam:\n1. Javob bering\n2. Sababini ayting\n3. Kichik misol qoʻshing — 2–3 gap va toʻxtang\n\nBitta Speaking testingizni AI bepul baholaydi (akkaunt bilan) — testday.uz (havola profilda)\n\n#ielts #ieltsspeaking #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/09-reading-headings.mp4",
+   "caption": "Matching Headings'da bir xil soʻzga aldanasizmi? 📄\n\n3 qadam:\n1. Paragrafning boshi va oxirini oʻqing\n2. Asosiy fikrni 3–4 soʻz bilan ayting\n3. Keyin sarlavhalarga qarang\n\nBepul Reading testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltsreading #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/10-listening.mp4",
+   "caption": "Listeningda javobni eshitib ham xato yozasizmi? 🎧\n\n2 qadam:\n1. Birinchi eshitgan javobga shoshmang\n2. Spiker tuzatishini kuting\n\nBepul Listening testi, roʻyxatdan oʻtish shart emas — testday.uz (havola profilda)\n\n#ielts #ieltslistening #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/11-writing.mp4",
+   "caption": "Writing bandingiz 5.5 da qotib qoldimi? ✍️\n\n3 qadam:\n1. Besh daqiqa reja\n2. Kirish va ikki body\n3. Xulosa\n\nBitta inshongizni AI bepul baholaydi (akkaunt bilan) — testday.uz (havola profilda)\n\n#ielts #ieltswriting #ieltsuzbekistan",
+   "thumb_offset": 1500
+  },
+  {
+   "file": "reels/12-progress.mp4",
+   "caption": "Imtihonga qanchalik tayyorligingizni bilmaysizmi? 📈\n\n2 qadam:\n1. Har hafta bir xil kuni, vaqt bilan toʻliq test ishlang\n2. Bitta natijaga emas, chiziqqa qarang: 3 hafta ketma-ket koʻtarilsa — toʻgʻri yoʻldasiz\n\nAkkaunt ochish bepul — testday.uz (havola profilda)\n\n#ielts #ieltsuzbekistan #ieltspreparation",
+   "thumb_offset": 1500
+  }
+ ]
+}
