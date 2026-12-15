@@ -1,6 +1,7 @@
 """
 Instagram numbers for Admin → Growth, read with Meta's official Graph API (Instagram API with Facebook Login).
-Nothing here posts, comments or changes anything on Instagram.
+Nothing here posts, comments or changes anything on Instagram; post() is the one write, used by instagram_reels.py
+(the daily reel), which needs instagram_content_publish on the token as well.
 
 Settings (Render → testday → Environment):
   INSTAGRAM_TOKEN       a long-lived token of a Meta system user with instagram_basic and instagram_manage_insights.
@@ -53,12 +54,25 @@ def configured():
 
 def get(path, params=None):
     """One Graph API read. Raises InstagramError with Instagram's own message (which never holds the token)."""
+    return _call("GET", path, params)
+
+
+def post(path, params=None):
+    """One Graph API write (form fields in the body, the token in the header). Errors as in get()."""
+    return _call("POST", path, params)
+
+
+def _call(method, path, params):
     tok = token()
     if not tok:
         raise InstagramError("INSTAGRAM_TOKEN is not set on this server.")
     query = urllib.parse.urlencode(params or {})
-    req = urllib.request.Request(f"{GRAPH}/{path}" + (f"?{query}" if query else ""), method="GET",
-                                 headers={"Authorization": f"Bearer {tok}", "Accept": "application/json"})
+    headers = {"Authorization": f"Bearer {tok}", "Accept": "application/json"}
+    if method == "POST":
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        req = urllib.request.Request(f"{GRAPH}/{path}", method="POST", data=query.encode("utf-8"), headers=headers)
+    else:
+        req = urllib.request.Request(f"{GRAPH}/{path}" + (f"?{query}" if query else ""), method="GET", headers=headers)
     try:
         with pool.urlopen(req, timeout=TIMEOUT) as resp:
             return json.loads(resp.read() or b"{}")

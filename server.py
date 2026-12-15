@@ -66,7 +66,7 @@ def load_dotenv(path):
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, dbcache, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, dbcache, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, instagram, instagram_reels, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing  # noqa: E402
 from mockexam.web import (  # noqa: E402
     ADMIN_TOKEN, MAX_BODY_BYTES, SECURITY_HEADERS, SESSION_COOKIE, SESSION_DAYS, BaseHandler, in_thread,
 )
@@ -1072,6 +1072,24 @@ async def send_plan_reminders():
         log.exception("Pass reminders failed")
 
 
+def _reel_posted(posted):
+    """Tells the owner on Telegram (the support bot) that today's Instagram reel is up."""
+    chat = telegram_bot.owner_chat()
+    if chat and telegram_bot.configured("support"):
+        text = f"Instagram'ga reel joylandi ({posted['n']}/{posted['of']}): {posted['title']}"
+        telegram_bot.quietly("support", "sendMessage", {"chat_id": chat, "text": f"{text}\n{posted.get('link') or ''}".strip()})
+
+
+async def post_instagram_reel():
+    """Today's Instagram reel when it is time (see instagram_reels.run_due); runs every 10 minutes."""
+    if not (instagram_reels.enabled() and instagram.configured()):
+        return
+    try:
+        await in_thread(instagram_reels.run_due, None, _reel_posted)
+    except Exception:
+        log.exception("Instagram reel failed")
+
+
 def refuse_unsafe_production():
     """
     A live site must never run with AUTH_DEV_CODES=1: the sign-in API would return each one-time code in its answer, so
@@ -1125,6 +1143,9 @@ def main():
     if telegram_bot.configured("student") or telegram_bot.configured("support"):
         loop.call_later(20, lambda: loop.run_in_executor(None, telegram_bot.setup, PUBLIC_URL))
     tornado.ioloop.PeriodicCallback(send_plan_reminders, 3600 * 1000).start()
+    # The first look waits a few minutes, so during a deploy only one server (the new one) ever posts.
+    loop.call_later(300, post_instagram_reel)
+    tornado.ioloop.PeriodicCallback(post_instagram_reel, 600 * 1000).start()
     loop.start()
 
 

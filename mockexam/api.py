@@ -39,6 +39,7 @@ HTTP API for accounts, plans and payments, examiners and checks, and admin.
   GET  /api/admin/ai-usage                       what the AI examiner cost in the last 30 days, and who used it most
   GET  /api/admin/examiners, POST     list / add or update an examiner by email
   GET  /api/admin/users?q=, POST /api/admin/plan   find users / give plan days
+  GET  /api/admin/instagram/reels                the daily Instagram reel: the list, what is posted, the next time
 """
 
 import asyncio
@@ -50,7 +51,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
+from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -1038,6 +1039,14 @@ class AdminGrowthHandler(AdminHandler):
         self.send_json(await in_thread(growth.build, self.db, telegram_bot.call, force))
 
 
+class AdminInstagramReelsHandler(AdminHandler):
+    """The daily Instagram reel: the list, what is posted, the next time, and whether the token may post."""
+
+    async def get(self):
+        await self.require_admin()
+        self.send_json(await in_thread(instagram_reels.status))
+
+
 class AdminAiUsageHandler(AdminHandler):
     """Admin → AI: jobs and their cost per paper in the last 30 days, and the people who used the AI examiner most."""
 
@@ -1236,6 +1245,7 @@ def routes():
         (r"/api/admin/telegram/post", AdminTelegramPostHandler),
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/admin/growth", AdminGrowthHandler),
+        (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),
         (r"/api/telegram/link", TelegramLinkHandler),
         (r"/api/telegram/hook/(student|support)", TelegramHookHandler),
         (r"/api/admin/orders", AdminOrdersHandler),
