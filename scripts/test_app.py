@@ -5170,7 +5170,7 @@ class InstagramReelTests(AccountApiBase):
         self.assertEqual(calls, [])
         out, told = self.run_at(self.at(16, 19, 4), get, post, clock)
         queue = instagram_reels.queue()
-        self.assertEqual((out["n"], out["of"], out["link"]), (2, 12, "https://www.instagram.com/reel/new/"))
+        self.assertEqual((out["n"], out["of"], out["link"]), (2, len(queue), "https://www.instagram.com/reel/new/"))
         self.assertEqual(told, [out])
         create = next(c for c in calls if c[0] == "POST" and c[1] == "17841410163335240/media")[2]
         self.assertEqual(create, {"media_type": "REELS", "video_url": "https://www.testday.uz/reels/02-listening-spelling.mp4",
@@ -5188,12 +5188,12 @@ class InstagramReelTests(AccountApiBase):
                              INSTAGRAM_MEDIA_BASE="https://cdn.example")
         self.assertEqual(out["n"], 4)
         self.assertEqual(next(c for c in reversed(calls) if c[1].endswith("/media") and c[0] == "POST")[2]["video_url"],
-                         "https://cdn.example/reels/04-reading-tfng.mp4")
+                         "https://cdn.example/" + queue[3]["file"])
 
     def test_a_reel_posted_by_hand_today_counts_and_the_list_ends(self):
         get, post, calls, clock = self.fake(posted=[(0, self.at(16, 10, 0))])
         self.assertEqual(self.run_at(self.at(16, 19, 10), get, post, clock), (None, []))
-        everything = [(i, self.at(1, 12) + i * 86400) for i in range(12)]
+        everything = [(i, self.at(1, 12) + i * 86400) for i in range(len(instagram_reels.queue()))]
         get, post, calls, clock = self.fake(posted=everything)
         self.assertEqual(self.run_at(self.at(20, 19, 10), get, post, clock), (None, []))
         self.assertFalse([c for c in calls if c[0] == "POST"])
@@ -5226,7 +5226,9 @@ class InstagramReelTests(AccountApiBase):
 
     def test_every_reel_in_the_list_is_on_the_site_with_a_caption_instagram_takes(self):
         queue = instagram_reels.queue()
-        self.assertEqual(len(queue), 12)
+        self.assertGreaterEqual(len(queue), 3)
+        self.assertEqual(sorted(os.listdir(os.path.join(server.PUBLIC_DIR, "reels"))),
+                         sorted(r["file"].split("/", 1)[1] for r in queue))      # no file left over, none missing
         firsts = [instagram_reels.first_line(r["caption"]) for r in queue]
         self.assertEqual(len(set(firsts)), len(firsts))
         for r in queue:
@@ -5249,7 +5251,7 @@ class InstagramReelTests(AccountApiBase):
         self.assertEqual(r.code, 200, r.body)
         data = json.loads(r.body)
         self.assertEqual((data["enabled"], data["time"], data["canPublish"], data["quotaUsage"]), (True, "19:00", True, 1))
-        self.assertEqual(len(data["reels"]), 12)
+        self.assertEqual(len(data["reels"]), len(instagram_reels.queue()))
         self.assertEqual((data["reels"][0]["posted"], data["reels"][0]["link"]), (True, "https://www.instagram.com/reel/0/"))
         self.assertEqual(data["next"]["file"], "reels/02-listening-spelling.mp4")
         self.assertFalse([c for c in calls if c[0] == "POST"])
