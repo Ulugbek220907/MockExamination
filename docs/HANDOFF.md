@@ -50,7 +50,9 @@ written here: they live only on Render and in the Claude environment's network s
   a line from @testdaysupportbot after each post; three failures in a day are logged as an error (Telegram alert).
   Status: `GET /api/admin/instagram/reels` (the list, what is posted, the next time, `canPublish`). Posting needs
   instagram_content_publish on `INSTAGRAM_TOKEN`. To add reels: put the mp4 (H.264, AAC 48 kHz, faststart) in
-  `public/reels/` and append it to the JSON; when the list is used up, posting simply stops.
+  `public/reels/` and append it to the JSON; when the list is used up, posting simply stops. Instagram is given
+  the file's address with its content hash (`?v=…`), and the site sends `Cache-Control: no-store` on 404s: a 404
+  seen while a deploy was going out used to stay in Cloudflare for hours and fail the post (error 2207076).
 
 ## Claude environment "Ielt" (cloud)
 - Network secrets (Bearer, header Authorization): `www.testday.uz` path `/api/admin/` (= Render `ADMIN_TOKEN`),

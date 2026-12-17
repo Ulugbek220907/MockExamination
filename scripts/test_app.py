@@ -5155,6 +5155,10 @@ class InstagramReelTests(AccountApiBase):
             return {"id": "new"}
         return get, post, calls, clock
 
+    def version(self, item):
+        with open(os.path.join(server.PUBLIC_DIR, item["file"]), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+
     def run_at(self, when, get, post, clock, **env):
         clock["now"] = when
         told = []
@@ -5173,7 +5177,8 @@ class InstagramReelTests(AccountApiBase):
         self.assertEqual((out["n"], out["of"], out["link"]), (2, len(queue), "https://www.instagram.com/reel/new/"))
         self.assertEqual(told, [out])
         create = next(c for c in calls if c[0] == "POST" and c[1] == "17841410163335240/media")[2]
-        self.assertEqual(create, {"media_type": "REELS", "video_url": "https://www.testday.uz/reels/02-listening-spelling.mp4",
+        self.assertEqual(create, {"media_type": "REELS", "video_url": "https://www.testday.uz/reels/02-listening-spelling.mp4?v="
+                                  + self.version(queue[1]),
                                   "caption": queue[1]["caption"], "share_to_feed": "true", "thumb_offset": 1500})
         self.assertEqual(sum(1 for c in calls if c[1] == "c1"), 2)                          # waited for processing
         self.assertIn(("POST", "17841410163335240/media_publish", {"creation_id": "c1"}), calls)
@@ -5188,7 +5193,7 @@ class InstagramReelTests(AccountApiBase):
                              INSTAGRAM_MEDIA_BASE="https://cdn.example")
         self.assertEqual(out["n"], 4)
         self.assertEqual(next(c for c in reversed(calls) if c[1].endswith("/media") and c[0] == "POST")[2]["video_url"],
-                         "https://cdn.example/" + queue[3]["file"])
+                         "https://cdn.example/" + queue[3]["file"] + "?v=" + self.version(queue[3]))
 
     def test_a_reel_posted_by_hand_today_counts_and_the_list_ends(self):
         get, post, calls, clock = self.fake(posted=[(0, self.at(16, 10, 0))])
@@ -5241,6 +5246,15 @@ class InstagramReelTests(AccountApiBase):
         r = self.fetch("/" + queue[0]["file"], headers={"Range": "bytes=0-99"})
         self.assertEqual((r.code, len(r.body)), (206, 100))
         self.assertEqual(r.headers["Content-Type"], "video/mp4")
+        # the address Instagram is given carries the file's hash, and the site serves it as an unchanging file
+        url = instagram_reels.video_url(queue[0])
+        self.assertEqual(url, "https://www.testday.uz/" + queue[0]["file"] + "?v=" + self.version(queue[0]))
+        r = self.fetch(url.split("testday.uz", 1)[1], headers={"Range": "bytes=0-99"})
+        self.assertEqual((r.code, r.headers["Cache-Control"]), (206, "public, max-age=31536000, immutable"))
+        # a reel the deploy has not brought yet: the 404 must not be kept by Cloudflare or the browser
+        r = self.fetch("/reels/99-not-there-yet.mp4")
+        self.assertEqual((r.code, r.headers["Cache-Control"]), (404, "no-store"))
+        self.assertEqual(self.fetch("/" + queue[0]["file"]).headers["Cache-Control"], "no-cache")
 
     def test_status_is_for_admins(self):
         self.assertEqual(self.call("GET", "/api/admin/instagram/reels")[0].code, 401)
