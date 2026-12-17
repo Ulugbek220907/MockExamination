@@ -950,6 +950,10 @@ class StaticHandler(tornado.web.StaticFileHandler):
             self.set_header(k, v)
         if self.request.path.endswith((".woff2", ".woff", ".svg")):
             self.set_header("Access-Control-Allow-Origin", "*")
+        # Errors (a 404 for a file a deploy has not brought yet) are never kept: without this Cloudflare holds a
+        # 404 for hours, and Instagram, fetching a new reel, got that instead of the video. A file that is served
+        # replaces this in set_extra_headers.
+        self.set_header("Cache-Control", "no-store")
 
     def set_extra_headers(self, path):
         if self.get_query_argument("v", None):

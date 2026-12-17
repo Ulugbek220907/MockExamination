@@ -7,8 +7,9 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
   - it reads the account's latest posts: a reel from the list counts as posted when a post starts with its
     caption's first line, and nothing goes out on a Tashkent day that already has one of them. So a deploy, a
     restart or a second server never posts twice, and nothing has to be stored;
-  - it posts the first reel not posted yet: a container with the video's public URL (the site serves public/reels/),
-    then it waits until Instagram has processed the video, then media_publish;
+  - it posts the first reel not posted yet: a container with the video's public URL (the site serves public/reels/;
+    the URL carries the file's content hash, see video_url), then it waits until Instagram has processed the video,
+    then media_publish;
   - after three failures in a day it stops for that day and logs an error (which reaches the owner on Telegram).
 
 Settings (Render → testday → Environment):
@@ -19,6 +20,7 @@ Settings (Render → testday → Environment):
 """
 
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -31,6 +33,7 @@ from . import instagram
 log = logging.getLogger("mockexam.instagram_reels")
 
 QUEUE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "instagram_reels.json")
+PUBLIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public")
 TASHKENT = datetime.timezone(datetime.timedelta(hours=5))  # no daylight saving
 WINDOW_MINUTES = 180
 MAX_FAILURES = 3          # a day
@@ -41,6 +44,7 @@ RECENT = 50               # posts read to see what is already there
 _lock = threading.Lock()
 _failures = {}            # Tashkent date -> failed attempts
 _last = {"at": None, "error": None, "posted": None}
+_hashes = {}              # (path, mtime, size) -> content hash
 
 
 def enabled():
@@ -58,6 +62,26 @@ def post_time():
 def media_base():
     base = os.environ.get("INSTAGRAM_MEDIA_BASE", "").strip().rstrip("/")
     return base if base.startswith("https://") else "https://www.testday.uz"
+
+
+def video_url(item):
+    """
+    Where Instagram downloads a reel from: its public address plus the file's content hash (?v=..., the same
+    versioning the site uses for its own files). An address nobody has asked for before the file was there: a 404
+    cached at the edge while a deploy was still going out (Cloudflare keeps one for hours) cannot stand in for the
+    video, and a replaced file is fetched anew.
+    """
+    url = f"{media_base()}/{item['file']}"
+    path = os.path.join(PUBLIC_DIR, *item["file"].split("/"))
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+        if key not in _hashes:
+            with open(path, "rb") as f:
+                _hashes[key] = hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return url
+    return f"{url}?v={_hashes[key]}"
 
 
 def queue():
@@ -108,7 +132,7 @@ def plan(now, media):
         at = _posted_at(m) if m else None
         if at and _day(at) == _day(now):
             today = True
-        reels.append({"n": i + 1, "file": item["file"], "url": f"{media_base()}/{item['file']}",
+        reels.append({"n": i + 1, "file": item["file"], "url": video_url(item),
                       "title": item["caption"].splitlines()[0].strip(), "posted": bool(m),
                       "postedAt": at, "link": (m or {}).get("permalink")})
     nxt = next((r for r in reels if not r["posted"]), None)
@@ -119,7 +143,7 @@ def publish(item, sleep=time.sleep, clock=time.monotonic):
     """Posts one reel and returns {"id", "link"}. Raises instagram.InstagramError."""
     account = instagram.account_id()
     container = instagram.post(f"{account}/media", {
-        "media_type": "REELS", "video_url": f"{media_base()}/{item['file']}", "caption": item["caption"],
+        "media_type": "REELS", "video_url": video_url(item), "caption": item["caption"],
         "share_to_feed": "true", "thumb_offset": int(item.get("thumb_offset") or 0)})
     cid = container.get("id")
     if not cid:
