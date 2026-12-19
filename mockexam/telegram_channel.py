@@ -9,6 +9,9 @@ The TestDay Telegram channel (@testdayuz), run by @testdayuzbot.
                TELEGRAM_AUTO_PUBLISH_MINUTES (120; a deploy in between drops the timer). Posting straight to
                @testdayuz is refused unless TELEGRAM_REVIEW=off. The last POSTS_KEPT posts are kept in memory.
   quizzes      {"poll": {"question", "options", "correct", "explanation"}} posts a Telegram quiz instead of a text.
+  cards        {"card": {"label", "blocks"}} draws a picture (telegram_card) and posts the text as its caption.
+  formatting   The first line (the hook) is bold. **bold** and __italic__ mark words; lines that start with "> " make
+               one quote block. The marks never reach Telegram: they become message entities.
   comments     Comments under channel posts arrive in the channel's discussion group. The bot (an admin there, so it
                sees every message) answers questions with the support agent, briefly and in public; anything a
                person must act on goes to the owner like a support problem, and the student is pointed to
@@ -26,7 +29,7 @@ import re
 import threading
 import time
 
-from . import support_ai
+from . import support_ai, telegram_card
 
 log = logging.getLogger("mockexam.telegram")
 
@@ -123,6 +126,48 @@ def auto_publish_minutes():
         return 120
 
 
+_MARK = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")
+
+
+def _u16(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def format_text(text):
+    """(plain text, Telegram entities) for a post: the first line bold unless it carries its own marks, **bold**,
+    __italic__, and runs of lines starting with "> " as one blockquote."""
+    lines = text.split("\n")
+    if lines and "**" not in lines[0] and "__" not in lines[0] and not lines[0].startswith("> ") and lines[0].strip():
+        lines[0] = f"**{lines[0]}**"
+    plain, entities, quote_start = "", [], None
+    for n, line in enumerate(lines):
+        quoted = line.startswith("> ") or line == ">"
+        if quoted:
+            line = line[2:]
+            if quote_start is None:
+                quote_start = _u16(plain)
+        elif quote_start is not None:
+            end = _u16(plain.rstrip("\n"))
+            entities.append({"type": "blockquote", "offset": quote_start, "length": end - quote_start})
+            quote_start = None
+        pos = 0
+        for m in _MARK.finditer(line):
+            plain += line[pos:m.start()]
+            inner = m.group(1) if m.group(1) is not None else m.group(2)
+            entities.append({"type": "bold" if m.group(1) is not None else "italic",
+                             "offset": _u16(plain), "length": _u16(inner)})
+            plain += inner
+            pos = m.end()
+        plain += line[pos:]
+        if n < len(lines) - 1:
+            plain += "\n"
+    if quote_start is not None:
+        entities.append({"type": "blockquote", "offset": quote_start, "length": _u16(plain) - quote_start})
+    entities = [e for e in entities if e["length"] > 0]
+    entities.sort(key=lambda e: (e["offset"], -e["length"]))
+    return plain, entities
+
+
 def _check_poll(poll):
     """A quiz: {"question", "options" (2–10), "correct" (index), "explanation"?}."""
     if not isinstance(poll, dict):
@@ -153,14 +198,27 @@ def check_post(body):
     poll = _check_poll(body["poll"]) if body.get("poll") else None
     text = str(body.get("text") or "").strip()
     photo = str(body.get("photo_url") or "").strip()
+    card = None
+    if body.get("card"):
+        if photo or poll:
+            raise PostError("A card is the post's picture: send it without photo_url or poll.")
+        try:
+            card = telegram_card.check(body["card"])
+        except telegram_card.CardError as e:
+            raise PostError(str(e)) from None
+        if not telegram_card.available():
+            raise PostError("Cards cannot be drawn on this server (Pillow is not installed).")
     if poll and (text or photo):
         raise PostError("A quiz poll is a post of its own: send it without text or photo_url.")
     if not text and not poll:
         raise PostError("The post needs a text.")
-    limit = MAX_CAPTION if photo else MAX_TEXT
+    entities = []
+    if text:
+        text, entities = format_text(text)
+    limit = MAX_CAPTION if (photo or card) else MAX_TEXT
     if len(text) > limit:
         raise PostError(f"The text is {len(text)} characters; Telegram allows {limit}"
-                        f"{' under a photo' if photo else ''}.")
+                        f"{' under a photo' if (photo or card) else ''}.")
     if photo and not photo.startswith("https://"):
         raise PostError("photo_url must be an https:// address.")
     button = None
@@ -179,8 +237,8 @@ def check_post(body):
     if review_on() and target == _norm(channel()) and target != review_channel():
         raise ReviewFirst(f"Posts go to {review_channel()} first. The owner checks it there; it goes to "
                           f"{channel()} with the Publish button, or by itself later unless the owner taps Skip.")
-    return {"text": text or (poll or {}).get("question", ""), "photo_url": photo, "button": button, "poll": poll,
-            "channel": target}
+    return {"text": text or (poll or {}).get("question", ""), "entities": entities, "photo_url": photo,
+            "card": card, "button": button, "poll": poll, "channel": target}
 
 
 def _link(chat, message_id):
@@ -199,6 +257,11 @@ def post(call, body, owner=None):
     sent to the owner's chat (`owner`) with Publish and Skip buttons, and goes to the main channel by itself after
     auto_publish_minutes() unless the owner skips it. Returns {"message_id", "link", "review"?, "auto_publish_at"?}."""
     p = check_post(body)
+    if p["card"]:
+        try:
+            p["photo_url"] = telegram_card.url(telegram_card.make(p["card"]))
+        except telegram_card.CardError as e:
+            raise PostError(str(e)) from None
     payload = {"chat_id": p["channel"]}
     if p["button"]:
         payload["reply_markup"] = {"inline_keyboard": [[p["button"]]]}
@@ -210,15 +273,20 @@ def post(call, body, owner=None):
             poll["explanation"] = q["explanation"]
         sent = call("student", "sendPoll", poll)
     elif p["photo_url"]:
-        sent = call("student", "sendPhoto", {**payload, "photo": p["photo_url"], "caption": p["text"]})
+        photo = {**payload, "photo": p["photo_url"], "caption": p["text"]}
+        if p["entities"]:
+            photo["caption_entities"] = p["entities"]
+        sent = call("student", "sendPhoto", photo)
     else:
-        sent = call("student", "sendMessage", {**payload, "text": p["text"],
-                                               "link_preview_options": {"is_disabled": not p["button"]}})
+        message = {**payload, "text": p["text"], "link_preview_options": {"is_disabled": not p["button"]}}
+        if p["entities"]:
+            message["entities"] = p["entities"]
+        sent = call("student", "sendMessage", message)
     message_id = (sent or {}).get("message_id")
     link = _link(p["channel"], message_id)
     log.info("Telegram channel: posted message %s to %s", message_id, p["channel"])
     row = {"at": time.time(), "channel": p["channel"], "message_id": message_id, "link": link, "text": p["text"],
-           "photo": bool(p["photo_url"]), "poll": bool(p["poll"]), "review": None, "published": None,
+           "photo": bool(p["photo_url"]), "card": bool(p["card"]), "poll": bool(p["poll"]), "review": None, "published": None,
            "skipped": False, "auto_publish_at": None}
     out = {"message_id": message_id, "link": link}
     if p["channel"] == review_channel() and message_id and review_on():
