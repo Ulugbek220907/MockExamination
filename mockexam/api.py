@@ -51,7 +51,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel
+from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel, youtube_shorts
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -1066,6 +1066,25 @@ class AdminInstagramReelsHandler(AdminHandler):
         self.send_json(await in_thread(instagram_reels.status))
 
 
+class AdminYouTubeShortsHandler(AdminHandler):
+    """The daily YouTube Short: GET the list and what is uploaded; POST {"upload_now": true} uploads the next one now."""
+
+    async def get(self):
+        await self.require_admin()
+        self.send_json(await in_thread(youtube_shorts.status, self.db))
+
+    async def post(self):
+        await self.require_admin()
+        if not self.body_json().get("upload_now"):
+            raise ApiError(400, "Send {\"upload_now\": true}.")
+        if not youtube_shorts.configured():
+            raise ApiError(503, "YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN are not all set.")
+        posted = await in_thread(youtube_shorts.run_due, self.db, None, None, True)
+        if not posted:
+            raise ApiError(502, youtube_shorts._last["error"] or "Nothing was uploaded (every reel is up, or one is running).")
+        self.send_json(posted)
+
+
 class AdminAiUsageHandler(AdminHandler):
     """Admin → AI: jobs and their cost per paper in the last 30 days, and the people who used the AI examiner most."""
 
@@ -1266,6 +1285,7 @@ def routes():
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),
+        (r"/api/admin/youtube/shorts", AdminYouTubeShortsHandler),
         (r"/api/telegram/link", TelegramLinkHandler),
         (r"/api/telegram/hook/(student|support)", TelegramHookHandler),
         (r"/api/admin/orders", AdminOrdersHandler),

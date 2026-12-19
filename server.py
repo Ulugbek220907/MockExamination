@@ -66,7 +66,7 @@ def load_dotenv(path):
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, dbcache, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, instagram, instagram_reels, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, dbcache, guard, telegram_bot, api, auth, billing, content, content_sync, google_signin, instagram, instagram_reels, notify, pool, practice, scoring, seo, speaking, speaking_adaptive, speaking_ai, storage, writing, youtube_shorts  # noqa: E402
 from mockexam.web import (  # noqa: E402
     ADMIN_TOKEN, MAX_BODY_BYTES, SECURITY_HEADERS, SESSION_COOKIE, SESSION_DAYS, BaseHandler, in_thread,
 )
@@ -1094,6 +1094,25 @@ async def post_instagram_reel():
         log.exception("Instagram reel failed")
 
 
+def _short_posted(posted):
+    """Tells the owner on Telegram (the support bot) that today's YouTube Short is up."""
+    chat = telegram_bot.owner_chat()
+    if chat and telegram_bot.configured("support"):
+        note = " (Private: Google audit hali o'tmagan)" if posted.get("privacy") == "private" else ""
+        text = f"YouTube'ga Short joylandi ({posted['n']}/{posted['of']}){note}: {posted['title']}\n{posted['link']}"
+        telegram_bot.quietly("support", "sendMessage", {"chat_id": chat, "text": text})
+
+
+async def post_youtube_short():
+    """Today's YouTube Short when it is time (see youtube_shorts.run_due); runs every 10 minutes."""
+    if not (youtube_shorts.enabled() and youtube_shorts.configured()):
+        return
+    try:
+        await in_thread(youtube_shorts.run_due, STORE.db, None, _short_posted)
+    except Exception:
+        log.exception("YouTube Short failed")
+
+
 def refuse_unsafe_production():
     """
     A live site must never run with AUTH_DEV_CODES=1: the sign-in API would return each one-time code in its answer, so
@@ -1150,6 +1169,7 @@ def main():
     # The first look waits a few minutes, so during a deploy only one server (the new one) ever posts.
     loop.call_later(300, post_instagram_reel)
     tornado.ioloop.PeriodicCallback(post_instagram_reel, 600 * 1000).start()
+    tornado.ioloop.PeriodicCallback(post_youtube_short, 600 * 1000).start()
     loop.start()
 
 
