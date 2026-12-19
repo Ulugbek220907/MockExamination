@@ -1232,6 +1232,7 @@
             ${this.config.aiMarking ? `<li>${t("about.privacy.ai")}</li>` : ""}
             <li>${t(v("privacy.analytics"))}</li>
             <li>${t("privacy.feedback")}</li>
+            <li>${t("privacy.youtube")}</li>
             <li>${t("about.privacy.6")}</li>
             <li>${t("privacy.cookies")}</li>
           </ul>

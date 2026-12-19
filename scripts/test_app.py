@@ -59,7 +59,7 @@ os.environ["ADMIN_STATS_SECONDS"] = "0"
 
 from tornado.testing import AsyncHTTPTestCase  # noqa: E402
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, instagram_reels, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, instagram_reels, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing, youtube_shorts  # noqa: E402
 from mockexam.db import SqliteDb, iso, now, parse_time  # noqa: E402
 from mockexam.files import LocalFiles  # noqa: E402
 import server  # noqa: E402
@@ -5145,6 +5145,102 @@ class GrowthTests(AccountApiBase):
         while time.time() < end and not db.select("product_events", {"client_id": client}):
             time.sleep(0.02)
         self.assertEqual(db.select("product_events", {"client_id": client})[0]["detail"], "instagram")
+
+
+class YouTubeShortsTests(AccountApiBase):
+    """The daily YouTube Short (mockexam/youtube_shorts.py): one a day, in the Instagram order, never twice."""
+
+    TASHKENT = datetime.timezone(datetime.timedelta(hours=5))
+    ENV = {"YOUTUBE_CLIENT_ID": "cid", "YOUTUBE_CLIENT_SECRET": "secret", "YOUTUBE_REFRESH_TOKEN": "refresh"}
+
+    def setUp(self):
+        super().setUp()
+        youtube_shorts._failures.clear()
+        youtube_shorts._last.update(at=None, error=None, posted=None)
+        youtube_shorts._token.update(value=None, until=0)
+        self.db.delete("product_events", {"name": youtube_shorts.EVENT})
+        self.requests, self.broken = [], None
+        patcher = mock.patch.object(youtube_shorts, "_request", self.google)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        env = mock.patch.dict(os.environ, self.ENV)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def google(self, req, timeout=60):
+        self.requests.append(req)
+        if self.broken:
+            raise youtube_shorts.YouTubeError(self.broken)
+        if req.full_url == youtube_shorts.TOKEN_URL:
+            return 200, {}, json.dumps({"access_token": "at", "expires_in": 3600}).encode()
+        if req.full_url.startswith("https://www.googleapis.com/upload/"):
+            return 200, {"Location": "https://upload.example/session1"}, b""
+        n = len([r for r in self.requests if r.get_method() == "PUT"])
+        return 200, {}, json.dumps({"id": f"vid{n}", "status": {"privacyStatus": "private"}}).encode()
+
+    def at(self, day, hour, minute=0):
+        return datetime.datetime(2026, 12, day, hour, minute, tzinfo=self.TASHKENT).timestamp()
+
+    @property
+    def db(self):
+        return self._app.settings["store"].db
+
+    def test_title_and_description(self):
+        item = {"file": "reels/x.mp4", "caption": "Task 1 da band 5 dan oshmayaptimi? \U0001F4CA\n\n3 qadam:\n1. Grafikka qarang \u270F\uFE0F\n\nBepul test \u2014 testday.uz (havola profilda)\n\n#ielts #ieltswriting"}
+        self.assertEqual(youtube_shorts.title(item), "Task 1 da band 5 dan oshmayaptimi?")
+        d = youtube_shorts.description(item)
+        self.assertTrue(d.startswith("Task 1 da band 5 dan oshmayaptimi?\n\n3 qadam:"))
+        self.assertIn("Bepul test \u2014 https://testday.uz/?src=yt", d)
+        self.assertIn("#ielts #ieltswriting #shorts", d)
+        self.assertNotIn("havola profilda", d)
+        self.assertNotIn("\u270F", d)
+        for real in instagram_reels.queue():
+            self.assertTrue(0 < len(youtube_shorts.title(real)) <= 100)
+            self.assertIn("https://testday.uz/?src=yt", youtube_shorts.description(real))
+
+    def test_one_a_day_in_order_never_twice(self):
+        queue = instagram_reels.queue()
+        self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 17, 50)))   # before 18:00
+        self.assertEqual(self.requests, [])
+        posted = youtube_shorts.run_due(self.db, self.at(20, 18, 5))
+        self.assertEqual((posted["n"], posted["id"], posted["privacy"]), (1, "vid1", "private"))
+        self.assertEqual(posted["link"], "https://youtube.com/shorts/vid1")
+        start = [r for r in self.requests if r.full_url.startswith("https://www.googleapis.com/upload/")][0]
+        meta = json.loads(start.data)
+        self.assertEqual(meta["snippet"]["title"], youtube_shorts.title(queue[0]))
+        self.assertEqual(meta["status"], {"privacyStatus": "public", "selfDeclaredMadeForKids": False})
+        self.assertEqual(start.headers["Authorization"], "Bearer at")
+        put = [r for r in self.requests if r.get_method() == "PUT"][0]
+        self.assertGreater(len(put.data), 10000)
+        # The same day: nothing more; the next day: the second reel.
+        self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 19, 0)))
+        self.assertEqual(youtube_shorts.run_due(self.db, self.at(21, 18, 10))["n"], 2)
+        state = youtube_shorts.plan(self.at(21, 20), self.db)
+        self.assertTrue(state["uploadedToday"])
+        self.assertEqual(state["next"]["n"], 3)
+        self.assertEqual([r["uploaded"] for r in state["reels"][:3]], [True, True, False])
+
+    def test_failures_stop_for_the_day_and_admin_endpoint(self):
+        self.broken = "403: The request cannot be completed because you have exceeded your quota."
+        for minute in (0, 10, 20, 30):
+            self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 18, minute)))
+        self.assertEqual(youtube_shorts._failures[datetime.date(2026, 12, 20)], 3)
+        self.assertEqual(len(self.requests), 3)
+        r = self.admin("/api/admin/youtube/shorts", {"upload_now": True})
+        self.assertEqual(r.code, 502)
+        self.assertIn("quota", json.loads(r.body)["error"])
+        self.broken = None
+        r = self.admin("/api/admin/youtube/shorts", {"upload_now": True})
+        self.assertEqual(r.code, 200, r.body)
+        self.assertEqual(json.loads(r.body)["n"], 1)
+        data = json.loads(self.admin("/api/admin/youtube/shorts").body)
+        self.assertTrue(data["configured"] and data["tokenOk"])
+        self.assertEqual(data["next"]["n"], 2)
+        self.assertEqual(self.fetch("/api/admin/youtube/shorts").code, 401)
+        with mock.patch.dict(os.environ, {"YOUTUBE_REFRESH_TOKEN": ""}):
+            self.assertEqual(self.admin("/api/admin/youtube/shorts", {"upload_now": True}).code, 503)
+
+    admin = TelegramTests.admin
 
 
 class InstagramReelTests(AccountApiBase):
