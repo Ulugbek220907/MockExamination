@@ -51,7 +51,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_channel
+from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -1004,7 +1004,13 @@ class AdminTelegramPostHandler(AdminHandler):
         try:
             checked = telegram_channel.check_post(body)
             if body.get("check"):
-                self.send_json({"ok": True, "checked": True, "length": len(checked["text"])})
+                out = {"ok": True, "checked": True, "length": len(checked["text"])}
+                if checked["card"]:
+                    try:
+                        out["card_url"] = telegram_card.url(await in_thread(telegram_card.make, checked["card"]))
+                    except telegram_card.CardError as e:
+                        raise ApiError(400, str(e))
+                self.send_json(out)
                 return
             if not telegram_bot.configured("student"):
                 raise ApiError(503, "TELEGRAM_STUDENT_BOT_TOKEN is not set on this server.")
@@ -1015,6 +1021,19 @@ class AdminTelegramPostHandler(AdminHandler):
             raise ApiError(400, str(e))
         except telegram_bot.TelegramError as e:
             raise ApiError(502, f"Telegram refused the post: {e}")
+
+
+class TelegramCardHandler(BaseHandler):
+    """GET /api/telegram/card/<id>.png: a picture drawn for a channel post (kept in memory; Telegram copies it)."""
+
+    def get(self, key):
+        png = telegram_card.get(key)
+        if not png:
+            self.set_header("Cache-Control", "no-store")
+            raise ApiError(404, "No such card (cards are kept in memory until the next deploy).")
+        self.set_header("Content-Type", "image/png")
+        self.set_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.finish(png)
 
 
 class AdminTelegramCommentsHandler(AdminHandler):
@@ -1243,6 +1262,7 @@ def routes():
         (r"/api/admin/click/check", AdminClickCheckHandler),
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
         (r"/api/admin/telegram/post", AdminTelegramPostHandler),
+        (r"/api/telegram/card/([0-9a-f]{20})\.png", TelegramCardHandler),
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),

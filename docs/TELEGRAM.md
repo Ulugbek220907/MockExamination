@@ -184,3 +184,11 @@ Looked free on 26 November 2026 and worth reserving with an empty channel or gro
 - A results card answers only for the Telegram account linked to it; anyone else gets nothing.
 - Each Telegram user can send the student bot 20 messages a minute and the support bot 20 an hour.
 - A student who blocks the bot is unlinked automatically.
+
+## Picture cards and formatting
+
+`POST /api/admin/telegram/post` also takes `"card": {"label", "blocks"}`: the site draws the picture (mockexam/telegram_card.py,
+Pillow and the site's own font) and posts the text as its caption. Block types: passage, question, options, wrong, right,
+text, note; words in `[[double brackets]]` get the yellow highlighter. `"check": true` returns `card_url` to look at it first.
+In every post the first line (the hook) is bold, `**bold**` and `__italic__` mark words, and lines starting with `> ` become
+one quote block; the marks become Telegram entities, so Publish (copyMessage) keeps them.

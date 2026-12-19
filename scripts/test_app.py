@@ -4070,6 +4070,42 @@ class TelegramTests(AccountApiBase):
                                                                  "button_url": "https://www.testday.uz/"}).code, 400)
         self.assertEqual(len(self.calls), before)
 
+    def test_card_post_and_formatting(self):
+        card = {"label": "Reading · Not Given", "blocks": [
+            {"type": "passage", "text": "The museum opened in 1998 and [[now attracts]] two million visitors."},
+            {"type": "question", "text": "14  The museum is [[the most visited]] in the country."},
+            {"type": "options", "items": ["TRUE", "FALSE", "NOT GIVEN"]}]}
+        text = "Not Given'ni False deb belgilaysizmi?\n\n> Matn **aytmasa**, bu __Not Given__.\n> Teskarisini aytsa, False.\n\nhttps://testday.uz/?src=tg"
+        r = self.admin("/api/admin/telegram/post", {"card": card, "text": text, "check": True})
+        self.assertEqual(r.code, 200, r.body)
+        url = json.loads(r.body)["card_url"]
+        path = url.split("testday.uz", 1)[1]
+        png = self.fetch(path)
+        self.assertEqual((png.code, png.headers["Content-Type"]), (200, "image/png"))
+        self.assertTrue(png.body.startswith(b"\x89PNG"))
+        self.assertIn("immutable", png.headers["Cache-Control"])
+        r = self.admin("/api/admin/telegram/post", {"card": card, "text": text})
+        self.assertEqual(r.code, 200, r.body)
+        photo = self.said("sendPhoto")[-1]
+        self.assertEqual(photo["photo"], url)
+        self.assertNotIn("**", photo["caption"])
+        self.assertNotIn("> ", photo["caption"])
+        found = [(e["type"], photo["caption"].encode("utf-16-le")[e["offset"] * 2:(e["offset"] + e["length"]) * 2]
+                 .decode("utf-16-le")) for e in photo["caption_entities"]]
+        self.assertEqual(sorted(found), [("blockquote", "Matn aytmasa, bu Not Given.\nTeskarisini aytsa, False."),
+                                         ("bold", "Not Given'ni False deb belgilaysizmi?"), ("bold", "aytmasa"),
+                                         ("italic", "Not Given")])
+        # An unknown card is a 404 nobody caches; a broken card is refused before Telegram is called.
+        miss = self.fetch("/api/telegram/card/" + "0" * 20 + ".png")
+        self.assertEqual(miss.code, 404)
+        self.assertEqual(miss.headers.get("Cache-Control"), "no-store")
+        before = len(self.calls)
+        for bad in ({"blocks": []}, {"blocks": [{"type": "poem", "text": "x"}]}, {"blocks": [{"type": "text", "text": "[[x"}]},
+                    {"blocks": [{"type": "text", "text": "x" * 421}]}, {"label": "x" * 61, "blocks": [{"type": "text", "text": "x"}]}):
+            self.assertEqual(self.admin("/api/admin/telegram/post", {"card": bad, "text": "Hook?"}).code, 400, bad)
+        self.assertEqual(self.admin("/api/admin/telegram/post", {"card": card, "text": "x" * 1100}).code, 400)
+        self.assertEqual(len(self.calls), before)
+
     def group_message(self, text, reply_to=None, thread=None, sender=None, message_id=77):
         msg = {"message_id": message_id, "chat": {"id": -100500, "type": "supergroup"},
                "from": sender or {"id": 61, "first_name": "Aziza", "username": "aziza"}, "text": text}
