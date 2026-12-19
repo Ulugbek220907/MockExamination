@@ -4,9 +4,11 @@ same order) to the owner's YouTube channel, one a day, with the official YouTube
 
 How it decides, every 10 minutes (server.py runs run_due() in a thread):
   - only between YOUTUBE_TIME (Tashkent, default 18:00) and three hours later;
-  - the token only has the youtube.upload scope, so it cannot read the channel back: each upload is remembered as a
-    product_events row (name "youtube_upload", dedupe_key "youtube:<file>", the video id in `detail`). Nothing goes out
-    on a Tashkent day that already has one, and a reel is never uploaded twice;
+  - the token only has the youtube.upload scope, so it cannot read the channel back: what is up comes from the channel's
+    public feed (youtube.com/feeds/videos.xml, the latest 15 videos; a reel counts as up when a video has its title),
+    plus the uploads this process made. Nothing goes out on a Tashkent day that already has one, and the next reel is
+    the one after the last reel found, so a reel that drops out of the feed is not uploaded again. If the feed cannot
+    be read, nothing is uploaded that time;
   - it uploads the first reel not uploaded yet (a resumable upload of the file from public/), with a title and a
     description made from the Instagram caption (no emoji, the link written out, #Shorts);
   - after three failures in a day it stops for that day and logs an error (which reaches the owner on Telegram).
@@ -19,6 +21,7 @@ Settings (Render → testday → Environment):
   YOUTUBE_SHORTS     "off" stops the uploads (on by default when the three are set)
   YOUTUBE_TIME       the Tashkent time uploads may start, HH:MM (default 18:00)
   YOUTUBE_PRIVACY    public (default), unlisted or private
+  YOUTUBE_CHANNEL_ID the channel whose feed is read (default: @Testdayuz)
 """
 
 import datetime
@@ -31,6 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 from . import instagram_reels
 
@@ -39,7 +43,8 @@ log = logging.getLogger("mockexam.youtube_shorts")
 TASHKENT = instagram_reels.TASHKENT
 WINDOW_MINUTES = 180
 MAX_FAILURES = 3
-EVENT = "youtube_upload"
+FEED_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
+CHANNEL_ID = "UC_XG3xQCR3m7AG-sFHhpcqg"   # @Testdayuz
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
 LINK = "https://testday.uz/?src=yt"
@@ -48,6 +53,7 @@ _lock = threading.Lock()
 _failures = {}
 _last = {"at": None, "error": None, "posted": None}
 _token = {"value": None, "until": 0}
+_done = {}                # title -> {"id", "at"}: uploads made by this process
 
 
 class YouTubeError(Exception):
@@ -188,36 +194,54 @@ def upload(item):
 
 
 # --------------------------------------------------------------------------
-# What is uploaded (product_events rows)
+# What is uploaded (the channel's public feed)
 # --------------------------------------------------------------------------
 
-def uploaded(db):
-    """{file: {"id", "day"}} of the reels already uploaded."""
-    rows = db.select("product_events", {"name": EVENT}, order=[("id", "asc")], limit=500,
-                     columns=["client_id", "detail", "day", "created_at"])
-    return {r["client_id"]: {"id": r.get("detail"), "day": r.get("day")} for r in rows if r.get("client_id")}
+def channel_id():
+    return os.environ.get("YOUTUBE_CHANNEL_ID", "").strip() or CHANNEL_ID
 
 
-def plan(now, db):
-    done = uploaded(db)
-    today = _day(now).isoformat()
-    reels = []
+def feed():
+    """{title: {"id", "at"}} of the channel's latest public videos. Raises YouTubeError."""
+    _, _, raw = _request(urllib.request.Request(FEED_URL.format(channel_id()), headers={"User-Agent": "TestDay/1.0"}), 20)
+    ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        raise YouTubeError("the channel feed is not XML") from None
+    out = {}
+    for e in root.findall("a:entry", ns):
+        t = " ".join((e.findtext("a:title", "", ns) or "").split()).casefold()
+        try:
+            at = datetime.datetime.fromisoformat(e.findtext("a:published", "", ns)).timestamp()
+        except ValueError:
+            at = None
+        if t and t not in out:
+            out[t] = {"id": e.findtext("yt:videoId", "", ns), "at": at}
+    return out
+
+
+def _key(text):
+    return " ".join(text.split()).casefold()
+
+
+def plan(now, videos=None):
+    """Each reel with whether (and where) it is up, the next one, and whether today has one."""
+    videos = {**(feed() if videos is None else videos), **_done}
+    reels, last = [], -1
     for i, item in enumerate(instagram_reels.queue()):
-        row = done.get(item["file"])
-        reels.append({"n": i + 1, "file": item["file"], "title": title(item), "uploaded": bool(row),
-                      "day": (row or {}).get("day"),
-                      "link": f"https://youtube.com/shorts/{row['id']}" if row and row.get("id") else None})
-    return {"reels": reels, "uploadedToday": any(r["day"] == today for r in reels if r["uploaded"]),
-            "next": next((r for r in reels if not r["uploaded"]), None)}
+        v = videos.get(_key(title(item)))
+        if v:
+            last = i
+        reels.append({"n": i + 1, "file": item["file"], "title": title(item), "uploaded": bool(v),
+                      "day": _day(v["at"]).isoformat() if v and v.get("at") else None,
+                      "link": f"https://youtube.com/shorts/{v['id']}" if v and v.get("id") else None})
+    today = _day(now).isoformat()
+    return {"reels": reels, "uploadedToday": any(r["day"] == today for r in reels),
+            "next": reels[last + 1] if last + 1 < len(reels) else None}
 
 
-def _remember(db, item, video_id, now):
-    db.insert("product_events", {"name": EVENT, "client_id": item["file"], "detail": video_id,
-                                 "day": _day(now).isoformat(), "dedupe_key": f"youtube:{item['file']}"},
-              ignore_conflict="dedupe_key")
-
-
-def run_due(db, now=None, on_posted=None, force=False):
+def run_due(db=None, now=None, on_posted=None, force=False):
     """Uploads today's Short if it is time and none went out today. Returns what it uploaded, or None.
     `force` skips the time window and today's check (the admin's "upload the next one now")."""
     if not (enabled() and configured()):
@@ -231,7 +255,7 @@ def run_due(db, now=None, on_posted=None, force=False):
         if not force and (not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES):
             return None
         try:
-            state = plan(now, db)
+            state = plan(now)
             if (state["uploadedToday"] and not force) or not state["next"]:
                 return None
             item = instagram_reels.queue()[state["next"]["n"] - 1]
@@ -244,10 +268,7 @@ def run_due(db, now=None, on_posted=None, force=False):
             else:
                 log.warning("YouTube Short: %s (will try again)", e)
             return None
-        try:
-            _remember(db, item, result["id"], now)
-        except Exception:
-            log.exception("YouTube Short %s uploaded but not remembered", result["id"])
+        _done[_key(title(item))] = {"id": result["id"], "at": now}
         posted = {"n": state["next"]["n"], "of": len(state["reels"]), "title": state["next"]["title"], **result}
         _last.update(at=now, error=None, posted=posted)
         log.info("YouTube: uploaded Short %d of %d (%s, %s)", posted["n"], posted["of"], posted["link"], posted["privacy"])
@@ -261,13 +282,16 @@ def run_due(db, now=None, on_posted=None, force=False):
         _lock.release()
 
 
-def status(db, now=None):
+def status(db=None, now=None):
     now = time.time() if now is None else now
     hour, minute = post_time()
     out = {"enabled": enabled(), "configured": configured(), "time": f"{hour:02d}:{minute:02d}",
            "privacy": privacy(), "failuresToday": _failures.get(_day(now), 0), "lastError": _last["error"],
            "lastPosted": _last["posted"]}
-    out.update(plan(now, db))
+    try:
+        out.update(plan(now))
+    except YouTubeError as e:
+        out["problem"] = f"cannot read the channel feed: {e}"
     if configured():
         try:
             access_token()

@@ -5158,8 +5158,8 @@ class YouTubeShortsTests(AccountApiBase):
         youtube_shorts._failures.clear()
         youtube_shorts._last.update(at=None, error=None, posted=None)
         youtube_shorts._token.update(value=None, until=0)
-        self.db.delete("product_events", {"name": youtube_shorts.EVENT})
-        self.requests, self.broken = [], None
+        youtube_shorts._done.clear()
+        self.requests, self.broken, self.entries = [], None, []
         patcher = mock.patch.object(youtube_shorts, "_request", self.google)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -5171,6 +5171,11 @@ class YouTubeShortsTests(AccountApiBase):
         self.requests.append(req)
         if self.broken:
             raise youtube_shorts.YouTubeError(self.broken)
+        if req.full_url.startswith("https://www.youtube.com/feeds/"):
+            items = "".join(f"<entry><yt:videoId>{v}</yt:videoId><title>{t}</title><published>{p}</published></entry>"
+                            for v, t, p in self.entries)
+            return 200, {}, ('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">'
+                             f"<title>TestDayuz</title>{items}</feed>").encode()
         if req.full_url == youtube_shorts.TOKEN_URL:
             return 200, {}, json.dumps({"access_token": "at", "expires_in": 3600}).encode()
         if req.full_url.startswith("https://www.googleapis.com/upload/"):
@@ -5215,10 +5220,23 @@ class YouTubeShortsTests(AccountApiBase):
         # The same day: nothing more; the next day: the second reel.
         self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 19, 0)))
         self.assertEqual(youtube_shorts.run_due(self.db, self.at(21, 18, 10))["n"], 2)
-        state = youtube_shorts.plan(self.at(21, 20), self.db)
+        state = youtube_shorts.plan(self.at(21, 20))
         self.assertTrue(state["uploadedToday"])
         self.assertEqual(state["next"]["n"], 3)
         self.assertEqual([r["uploaded"] for r in state["reels"][:3]], [True, True, False])
+        # After a deploy (memory gone) the public feed says what is up; a reel that dropped out of the feed is not
+        # uploaded again: the next one is the one after the last reel found.
+        youtube_shorts._done.clear()
+        self.entries = [("vid3", youtube_shorts.title(queue[2]), "2026-12-21T13:05:00+00:00")]
+        state = youtube_shorts.plan(self.at(22, 20))
+        self.assertEqual((state["next"]["n"], state["uploadedToday"]), (4, False))
+        self.assertEqual(state["reels"][2]["link"], "https://youtube.com/shorts/vid3")
+        self.assertTrue(youtube_shorts.plan(self.at(21, 20))["uploadedToday"])
+        # An unreadable feed uploads nothing.
+        self.entries = None
+        with mock.patch.object(youtube_shorts, "feed", side_effect=youtube_shorts.YouTubeError("feed down")):
+            self.assertIsNone(youtube_shorts.run_due(self.db, self.at(22, 18, 5)))
+        self.assertEqual(youtube_shorts._last["error"], "feed down")
 
     def test_failures_stop_for_the_day_and_admin_endpoint(self):
         self.broken = "403: The request cannot be completed because you have exceeded your quota."
