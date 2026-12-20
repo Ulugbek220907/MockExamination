@@ -51,7 +51,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel, youtube_shorts
+from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel, youtube_long, youtube_shorts
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -1085,6 +1085,49 @@ class AdminYouTubeShortsHandler(AdminHandler):
         self.send_json(posted)
 
 
+class AdminYouTubeLongPartHandler(AdminHandler):
+    """A piece of a long video: POST the raw bytes to ?file=<id>&n=<piece number> (see youtube_long)."""
+
+    def prepare(self):
+        # Raw bytes (application/octet-stream) only with a Bearer token: a browser cannot send that header to this
+        # site from another one without a CORS preflight, which is never allowed, so this is no CSRF hole.
+        ctype = self.request.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if ctype == "application/octet-stream" and self.request.headers.get("Authorization", "").startswith("Bearer "):
+            if not guard.origin_allowed(self.request.headers, self.request.path):
+                raise tornado.web.HTTPError(403, "Please use the site's address")
+            return
+        super().prepare()
+
+    async def post(self):
+        await self.require_admin()
+        try:
+            n = int(self.get_query_argument("n", ""))
+            self.send_json(await in_thread(youtube_long.add_part, self.get_query_argument("file", ""), n,
+                                           self.request.body or b""))
+        except ValueError:
+            raise ApiError(400, "n must be a number") from None
+        except youtube_long.LongError as e:
+            raise ApiError(400, str(e)) from None
+
+
+class AdminYouTubeLongHandler(AdminHandler):
+    """GET how the long-video upload is going; POST starts it (see youtube_long)."""
+
+    on_done = None        # server.py sets the Telegram note to the owner
+
+    async def get(self):
+        await self.require_admin()
+        self.send_json(youtube_long.status())
+
+    async def post(self):
+        await self.require_admin()
+        try:
+            job = await in_thread(youtube_long.start, self.body_json(), AdminYouTubeLongHandler.on_done)
+        except youtube_long.LongError as e:
+            raise ApiError(400, str(e)) from None
+        self.send_json(job, 202)
+
+
 class AdminAiUsageHandler(AdminHandler):
     """Admin → AI: jobs and their cost per paper in the last 30 days, and the people who used the AI examiner most."""
 
@@ -1286,6 +1329,8 @@ def routes():
         (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),
         (r"/api/admin/youtube/shorts", AdminYouTubeShortsHandler),
+        (r"/api/admin/youtube/long", AdminYouTubeLongHandler),
+        (r"/api/admin/youtube/long/part", AdminYouTubeLongPartHandler),
         (r"/api/telegram/link", TelegramLinkHandler),
         (r"/api/telegram/hook/(student|support)", TelegramHookHandler),
         (r"/api/admin/orders", AdminOrdersHandler),

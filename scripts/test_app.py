@@ -59,7 +59,7 @@ os.environ["ADMIN_STATS_SECONDS"] = "0"
 
 from tornado.testing import AsyncHTTPTestCase  # noqa: E402
 
-from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, instagram_reels, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing, youtube_shorts  # noqa: E402
+from mockexam import accounts, ai, ai_safety, ai_usage, analytics, api, auth, dbcache, growth, instagram, instagram_reels, guard, telegram_bot, telegram_channel, telegram_widgets, billing, checks, content, dodo, google_signin, notify, scoring, speaking, speaking_adaptive, speaking_ai, storage, support_ai, web, writing, youtube_long, youtube_shorts  # noqa: E402
 from mockexam.db import SqliteDb, iso, now, parse_time  # noqa: E402
 from mockexam.files import LocalFiles  # noqa: E402
 import server  # noqa: E402
@@ -5160,6 +5160,7 @@ class YouTubeShortsTests(AccountApiBase):
         youtube_shorts._last.update(at=None, error=None, posted=None)
         youtube_shorts._token.update(value=None, until=0)
         youtube_shorts._done.clear()
+        youtube_shorts._skip.clear()
         self.requests, self.broken, self.entries = [], None, []
         patcher = mock.patch.object(youtube_shorts, "_request", self.google)
         patcher.start()
@@ -5269,6 +5270,117 @@ class YouTubeShortsTests(AccountApiBase):
         self.assertEqual(self.fetch("/api/admin/youtube/shorts").code, 401)
         with mock.patch.dict(os.environ, {"YOUTUBE_REFRESH_TOKEN": ""}):
             self.assertEqual(self.admin("/api/admin/youtube/shorts", {"upload_now": True}).code, 503)
+
+    admin = TelegramTests.admin
+
+
+class FakeUploadConnection:
+    """http.client.HTTPSConnection for the resumable PUTs: answers 308 until the last byte, then the video."""
+    log = []
+
+    def __init__(self, host, timeout=None):
+        self.host = host
+
+    def request(self, method, path, body=None, headers=None):
+        FakeUploadConnection.log.append({"host": self.host, "path": path, "body": body, "headers": headers})
+        self.headers = headers
+
+    def getresponse(self):
+        start, rest = self.headers["Content-Range"][6:].split("-")
+        end, total = (int(x) for x in rest.split("/"))
+        if end + 1 < total:
+            return mock.Mock(status=308, read=lambda: b"", getheader=lambda h: f"bytes=0-{end}")
+        return mock.Mock(status=200, read=lambda: json.dumps({"id": "long1", "status": {"privacyStatus": "private"}}).encode(),
+                         getheader=lambda h: None)
+
+    def close(self):
+        pass
+
+
+class YouTubeLongTests(AccountApiBase):
+    """Long videos through the site (mockexam/youtube_long.py): pieces, the scheduled upload, no Short that day."""
+
+    def setUp(self):
+        super().setUp()
+        youtube_shorts._token.update(value=None, until=0)
+        youtube_shorts._skip.clear()
+        youtube_long._job.clear()
+        youtube_long._job["state"] = None
+        youtube_long._parts.clear()
+        self.requests = []
+        FakeUploadConnection.log = []
+        for target, value in ((youtube_shorts, ("_request", self.google)), (youtube_long, ("CHUNK", 1024)),
+                              (youtube_long.http.client, ("HTTPSConnection", FakeUploadConnection))):
+            patcher = mock.patch.object(target, *value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        env = mock.patch.dict(os.environ, YouTubeShortsTests.ENV)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def google(self, req, timeout=60):
+        self.requests.append(req)
+        if req.full_url == youtube_shorts.TOKEN_URL:
+            return 200, {}, json.dumps({"access_token": "at", "expires_in": 3600}).encode()
+        if "thumbnails/set" in req.full_url:
+            return 200, {}, b"{}"
+        return 200, {"Location": "https://upload.example/session9?upload_id=x"}, b""
+
+    def part(self, file_id, n, data):
+        return self.fetch(f"/api/admin/youtube/long/part?file={file_id}&n={n}", method="POST", body=data,
+                          headers={"Authorization": "Bearer test-admin-token", "Content-Type": "application/octet-stream"})
+
+    def wait(self):
+        for _ in range(200):
+            if youtube_long.status().get("state") != "uploading":
+                return youtube_long.status()
+            time.sleep(0.02)
+        self.fail("the upload did not finish")
+
+    def test_pieces_then_a_scheduled_upload_and_no_short_that_day(self):
+        video = bytes(range(256)) * 12            # 3072 bytes, three 1 KiB pieces to YouTube
+        for n, i in enumerate(range(0, len(video), 1000)):
+            r = self.part("lv1video01", n, video[i:i + 1000])
+            self.assertEqual(r.code, 200, r.body)
+        self.assertEqual(json.loads(self.part("lv1video01", 1, b"again").body)["next"], 4)    # sent twice: ignored
+        self.assertEqual(self.part("lv1video01", 9, b"x").code, 400)                          # a gap
+        self.assertEqual(self.part("thumb0001", 0, b"\x89PNG fake").code, 200)
+        no_token = self.fetch("/api/admin/youtube/long/part?file=lv1video01&n=4", method="POST", body=b"x",
+                              headers={"Content-Type": "application/octet-stream"})
+        self.assertIn(no_token.code, (401, 415))
+        at = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).replace(microsecond=0)
+        bad = self.admin("/api/admin/youtube/long", {"file": "lv1video01", "size": len(video) + 1, "title": "x"})
+        self.assertEqual(bad.code, 400)
+        r = self.admin("/api/admin/youtube/long", {
+            "file": "lv1video01", "size": len(video), "sha256": hashlib.sha256(video).hexdigest(),
+            "title": "Not Given yoki False? <test>", "description": "Tavsif", "tags": ["IELTS"],
+            "publishAt": at.isoformat(), "thumbnail": "thumb0001"})
+        self.assertEqual(r.code, 202, r.body)
+        job = self.wait()
+        self.assertEqual(job["state"], "done", job)
+        self.assertEqual(job["link"], "https://youtu.be/long1")
+        self.assertEqual(job["thumbnail"], "set")
+        meta = json.loads(self.requests[1].data)
+        self.assertEqual(meta["snippet"]["title"], "Not Given yoki False? test")
+        self.assertEqual(meta["status"]["privacyStatus"], "private")
+        self.assertEqual(meta["status"]["publishAt"], at.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.assertEqual(b"".join(c["body"] for c in FakeUploadConnection.log), video)
+        self.assertEqual([c["headers"]["Content-Range"] for c in FakeUploadConnection.log],
+                         ["bytes 0-1023/3072", "bytes 1024-2047/3072", "bytes 2048-3071/3072"])
+        day = at.astimezone(youtube_shorts.TASHKENT).date()
+        self.assertIn(day, youtube_shorts._skip)
+        noon = datetime.datetime(day.year, day.month, day.day, 18, 5, tzinfo=youtube_shorts.TASHKENT).timestamp()
+        self.assertIsNone(youtube_shorts.run_due(None, noon))
+        self.assertEqual(json.loads(self.admin("/api/admin/youtube/long").body)["state"], "done")
+        self.assertFalse(os.path.exists(youtube_long.DIR))
+
+    def test_refuses_a_past_publish_time_and_a_missing_file(self):
+        self.assertEqual(self.part("abc12345", 0, b"video").code, 200)
+        r = self.admin("/api/admin/youtube/long", {"file": "abc12345", "title": "t", "publishAt": "2020-01-01T09:00:00+05:00"})
+        self.assertIn("ahead", json.loads(r.body)["error"])
+        r = self.admin("/api/admin/youtube/long", {"file": "nofile99", "title": "t"})
+        self.assertEqual(r.code, 400)
+        self.assertEqual(self.part("../etc", 0, b"x").code, 400)
 
     admin = TelegramTests.admin
 
