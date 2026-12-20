@@ -23,7 +23,7 @@ Settings (Render → testday → Environment):
   YOUTUBE_PRIVACY    public (default), unlisted or private
   YOUTUBE_CHANNEL_ID the channel whose feed is read (default: @Testdayuz)
   YOUTUBE_LONG_DAYS  Tashkent weekdays kept for the long videos, when no Short goes out (default "tue,fri";
-                     "none" for every day)
+                     "none" for every day). A long video scheduled through youtube_long also keeps its day free.
 """
 
 import datetime
@@ -56,6 +56,16 @@ _failures = {}
 _last = {"at": None, "error": None, "posted": None}
 _token = {"value": None, "until": 0}
 _done = {}                # title -> {"id", "at"}: uploads made by this process
+_skip = set()             # Tashkent dates with a long video scheduled (youtube_long), when no Short goes out
+
+
+def skip_day(day):
+    """No Short on this Tashkent date (a long video comes out that day)."""
+    _skip.add(day)
+
+
+def _no_short(day):
+    return day.weekday() in long_days() or day in _skip
 
 
 class YouTubeError(Exception):
@@ -264,7 +274,7 @@ def run_due(db=None, now=None, on_posted=None, force=False):
         start, end = window(now)
         day = _day(now)
         if not force and (not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES
-                          or day.weekday() in long_days()):
+                          or _no_short(day)):
             return None
         try:
             state = plan(now)
@@ -312,11 +322,12 @@ def status(db=None, now=None):
             out["tokenOk"] = False
             out["tokenProblem"] = str(e)
     out["longDays"] = sorted(_WEEKDAYS[d] for d in long_days())
+    out["longDates"] = sorted(d.isoformat() for d in _skip)
     start, end = window(now)
     if out.get("uploadedToday") or now >= end:
         start += 86400
     for _ in range(7):
-        if _day(start).weekday() not in long_days():
+        if not _no_short(_day(start)):
             break
         start += 86400
     out["nextAt"] = start if out.get("next") else None

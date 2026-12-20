@@ -1103,6 +1103,15 @@ def _short_posted(posted):
         telegram_bot.quietly("support", "sendMessage", {"chat_id": chat, "text": text})
 
 
+def _long_posted(job):
+    """Tells the owner on Telegram that the long video is on YouTube (and when it comes out)."""
+    chat = telegram_bot.owner_chat()
+    if chat and telegram_bot.configured("support"):
+        when = f", chiqadi: {job['publishAt']} (UTC)" if job.get("publishAt") else ""
+        text = f"YouTube'ga uzun video yuklandi{when}: {job.get('title')}\n{job.get('link')}"
+        telegram_bot.quietly("support", "sendMessage", {"chat_id": chat, "text": text})
+
+
 async def post_youtube_short():
     """Today's YouTube Short when it is time (see youtube_shorts.run_due); runs every 10 minutes."""
     if not (youtube_shorts.enabled() and youtube_shorts.configured()):
@@ -1170,6 +1179,7 @@ def main():
     loop.call_later(300, post_instagram_reel)
     tornado.ioloop.PeriodicCallback(post_instagram_reel, 600 * 1000).start()
     tornado.ioloop.PeriodicCallback(post_youtube_short, 600 * 1000).start()
+    api.AdminYouTubeLongHandler.on_done = _long_posted
     loop.start()
 
 
