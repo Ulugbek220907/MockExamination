@@ -5151,7 +5151,8 @@ class YouTubeShortsTests(AccountApiBase):
     """The daily YouTube Short (mockexam/youtube_shorts.py): one a day, in the Instagram order, never twice."""
 
     TASHKENT = datetime.timezone(datetime.timedelta(hours=5))
-    ENV = {"YOUTUBE_CLIENT_ID": "cid", "YOUTUBE_CLIENT_SECRET": "secret", "YOUTUBE_REFRESH_TOKEN": "refresh"}
+    ENV = {"YOUTUBE_CLIENT_ID": "cid", "YOUTUBE_CLIENT_SECRET": "secret", "YOUTUBE_REFRESH_TOKEN": "refresh",
+           "YOUTUBE_LONG_DAYS": "none"}
 
     def setUp(self):
         super().setUp()
@@ -5237,6 +5238,17 @@ class YouTubeShortsTests(AccountApiBase):
         with mock.patch.object(youtube_shorts, "feed", side_effect=youtube_shorts.YouTubeError("feed down")):
             self.assertIsNone(youtube_shorts.run_due(self.db, self.at(22, 18, 5)))
         self.assertEqual(youtube_shorts._last["error"], "feed down")
+
+    def test_no_short_on_long_video_days(self):
+        with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": ""}):
+            self.assertEqual(youtube_shorts.long_days(), {1, 4})          # default: Tuesday and Friday
+        with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": "tue, fri"}):
+            self.assertIsNone(youtube_shorts.run_due(self.db, self.at(22, 18, 5)))   # 22 Dec 2026 is a Tuesday
+            self.assertEqual(self.requests, [])
+            self.assertEqual(youtube_shorts.run_due(self.db, self.at(23, 18, 5))["n"], 1)
+            data = json.loads(self.admin("/api/admin/youtube/shorts").body)
+            self.assertEqual(data["longDays"], ["fri", "tue"])
+            self.assertNotIn(datetime.datetime.fromtimestamp(data["nextAt"], self.TASHKENT).weekday(), (1, 4))
 
     def test_failures_stop_for_the_day_and_admin_endpoint(self):
         self.broken = "403: The request cannot be completed because you have exceeded your quota."
