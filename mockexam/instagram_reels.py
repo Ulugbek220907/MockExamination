@@ -15,6 +15,7 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
 Settings (Render → testday → Environment):
   INSTAGRAM_TOKEN         the same token as Admin → Growth; posting also needs instagram_content_publish on it
   INSTAGRAM_REELS         "off" stops the posting (it is on by default)
+  A reel with "instagram": false in instagram_reels.json is held back from Instagram (YouTube Shorts still use it).
   INSTAGRAM_REELS_TIME    the Tashkent time posting may start, HH:MM (default 19:00)
   INSTAGRAM_MEDIA_BASE    where Instagram downloads the videos from (default https://www.testday.uz)
 """
@@ -134,8 +135,8 @@ def plan(now, media):
             today = True
         reels.append({"n": i + 1, "file": item["file"], "url": video_url(item),
                       "title": item["caption"].splitlines()[0].strip(), "posted": bool(m),
-                      "postedAt": at, "link": (m or {}).get("permalink")})
-    nxt = next((r for r in reels if not r["posted"]), None)
+                      "postedAt": at, "link": (m or {}).get("permalink"), "held": item.get("instagram") is False})
+    nxt = next((r for r in reels if not r["posted"] and not r["held"]), None)
     return {"reels": reels, "postedToday": today, "next": nxt}
 
 

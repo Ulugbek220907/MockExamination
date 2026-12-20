@@ -5503,6 +5503,17 @@ class InstagramReelTests(AccountApiBase):
         self.assertEqual(req.get_header("Authorization"), "Bearer secret-token-xyz")
         self.assertNotIn(b"secret-token-xyz", req.data)
 
+    def test_a_reel_held_from_instagram_is_never_next(self):
+        items = [{"file": "reels/a.mp4", "caption": "A\n#ielts"}, {"file": "reels/b.mp4", "caption": "B\n#ielts", "instagram": False},
+                 {"file": "reels/c.mp4", "caption": "C\n#ielts"}]
+        media = [{"id": "1", "caption": "A\n#ielts", "timestamp": "2026-12-10T14:00:00+0000", "permalink": "https://www.instagram.com/reel/a/"}]
+        with mock.patch.object(instagram_reels, "queue", return_value=items), mock.patch.dict(os.environ, {"INSTAGRAM_MEDIA_BASE": ""}):
+            state = instagram_reels.plan(self.at(20, 20), media)
+        self.assertEqual([r["held"] for r in state["reels"]], [False, True, False])
+        self.assertEqual(state["next"]["file"], "reels/c.mp4")
+        with mock.patch.object(instagram_reels, "queue", return_value=items[:2]), mock.patch.dict(os.environ, {"INSTAGRAM_MEDIA_BASE": ""}):
+            self.assertIsNone(instagram_reels.plan(self.at(20, 20), media)["next"])
+
     def test_every_reel_in_the_list_is_on_the_site_with_a_caption_instagram_takes(self):
         queue = instagram_reels.queue()
         self.assertGreaterEqual(len(queue), 3)
