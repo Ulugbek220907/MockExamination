@@ -22,6 +22,8 @@ Settings (Render → testday → Environment):
   YOUTUBE_TIME       the Tashkent time uploads may start, HH:MM (default 18:00)
   YOUTUBE_PRIVACY    public (default), unlisted or private
   YOUTUBE_CHANNEL_ID the channel whose feed is read (default: @Testdayuz)
+  YOUTUBE_LONG_DAYS  Tashkent weekdays kept for the long videos, when no Short goes out (default "tue,fri";
+                     "none" for every day)
 """
 
 import datetime
@@ -73,6 +75,15 @@ def post_time():
     if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
         return int(m.group(1)), int(m.group(2))
     return 18, 0
+
+
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def long_days():
+    """Weekday numbers (Monday 0) with a long video and no Short."""
+    value = (os.environ.get("YOUTUBE_LONG_DAYS", "").strip() or "tue,fri").lower()
+    return {_WEEKDAYS.index(d[:3]) for d in re.split(r"[\s,]+", value) if d[:3] in _WEEKDAYS}
 
 
 def privacy():
@@ -252,7 +263,8 @@ def run_due(db=None, now=None, on_posted=None, force=False):
         now = time.time() if now is None else now
         start, end = window(now)
         day = _day(now)
-        if not force and (not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES):
+        if not force and (not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES
+                          or day.weekday() in long_days()):
             return None
         try:
             state = plan(now)
@@ -299,8 +311,13 @@ def status(db=None, now=None):
         except YouTubeError as e:
             out["tokenOk"] = False
             out["tokenProblem"] = str(e)
+    out["longDays"] = sorted(_WEEKDAYS[d] for d in long_days())
     start, end = window(now)
     if out.get("uploadedToday") or now >= end:
+        start += 86400
+    for _ in range(7):
+        if _day(start).weekday() not in long_days():
+            break
         start += 86400
     out["nextAt"] = start if out.get("next") else None
     return out
