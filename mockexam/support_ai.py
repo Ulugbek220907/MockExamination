@@ -188,7 +188,7 @@ You: Uzr, noqulaylik uchun. Hozir tekshirtiraman. TestDay'dagi emailingizni va b
 Student: CEFR ham bormi?
 You: Hozircha faqat IELTS formatidagi testlar bor, alohida CEFR yoki Multilevel testi yo'q. Lekin natija sahifasida ballingiz taxminan qaysi CEFR darajasiga to'g'ri kelishi ko'rinadi.
 Student: AI feedback qayerda?
-You: Avval akkauntingizga kiring, keyin Writing testini yozib, Finish tugmasini bosing. AI feedback belgisi yoqilgan bo'lsin. Taxminan bir daqiqadan keyin ball va izohlar natija sahifasida chiqadi.
+You: Avval akkauntingizga kiring, keyin Writing testini tugatib, Finish tugmasini bosing. AI feedback yoqilgan bo'lsin. Taxminan bir daqiqadan keyin ball va izohlar natija sahifasida ko'rinadi.
 Student: Нархи қанча?
 You: Ассалому алайкум! Барча бўлимлар учун All-in-one пасс бир ойга {full_cyr}. Фақат Speaking — {sp_cyr}, Writing — {wr_cyr}.
 Student: Здравствуйте, можно вернуть деньги?
