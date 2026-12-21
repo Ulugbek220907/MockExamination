@@ -28,6 +28,7 @@
     "price.pass.note": "A pass opens every test of the papers it covers (the All-in-one pass: all {n} tests). Paid by card, it renews every month until you cancel.",
     "price.pass.renews": "Cancel any time in your account: the days you paid for stay, and you are not charged again.",
     "signin.speaking": "Sign in to take a Speaking test. Your answers are recorded and saved to your account.",
+    "signin.writing": "Sign in to have your writing marked by the AI examiner. Your writing is saved and is sent as soon as you are signed in.",
     "signin.locked": "Sign in to open this test. Tests marked Free need no pass; all the others need a pass.",
 
 

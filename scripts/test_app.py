@@ -3802,6 +3802,58 @@ class TelegramTests(AccountApiBase):
             support_ai.answer("Нархи қанча?")
         self.assertIn("Reply in: Uzbek in Cyrillic letters", call.call_args[0][2])
 
+    def test_support_understands_uzbek_as_students_type_it(self):
+        uz, en = support_ai.UZ_LATIN, support_ai.ENGLISH
+        # Real messages from December 2026 that were answered in English.
+        for text in ("Listening ning haritasi  tushuntir", "Cefr ga ham mi", "writing ni chichvordm", "writing nech pul?",
+                     "ozbecha biladanmi", "Testlar", "Map da qanday", "pulini tolagandim, yoqilmadi", "o‘qish kerakmi"):
+            self.assertEqual(support_ai.reply_language(text), uz, text)
+        for text in ("It's not free for me", "Which type of part is free", "how can I improve my writing and speaking",
+                     "my friend's morning learning menu is similar", "I want to pull out of the evening test"):
+            self.assertEqual(support_ai.reply_language(text), en, text)
+        self.assertEqual(support_ai.reply_language("Нархи канча"), support_ai.UZ_CYRILLIC)
+        # A message that shows no language goes on in the conversation's; a new student gets Uzbek.
+        self.assertEqual(support_ai.reply_language("Writing"), uz)
+        self.assertEqual(support_ai.reply_language("Writing", [("Student", "How much is it?"), ("You", "Hi")]), en)
+        self.assertEqual(support_ai.reply_language("Writing", [("Student", "Здравствуйте, это платно?")]), "Russian")
+        # A student who asked for Uzbek keeps getting it.
+        self.assertEqual(support_ai.reply_language("how can I improve my writing", [("Student", "ozbecha biladanmi")]), uz)
+        # Asking a price is not a payment problem; money that went missing is.
+        self.assertFalse(support_ai.is_sensitive("writing nech pul?"))
+        self.assertFalse(support_ai.is_sensitive("Сколько стоит?"))
+        for text in ("pulini tolagandim, yoqilmadi", "Pulim yechildi", "Pulimni qaytaring", "qancha pul yechib oldingiz, qaytaring"):
+            self.assertTrue(support_ai.is_sensitive(text), text)
+
+    def test_support_facts_answer_what_students_asked(self):
+        facts = support_ai.facts()
+        for words in ("no separate CEFR", "Map labelling", "Where the AI feedback is", "What is free, exactly",
+                      "How to improve Writing"):
+            self.assertIn(words, facts)
+        with open(os.path.join(os.path.dirname(server.__file__),
+                               "content", "listening", "listening-01.json"), encoding="utf-8") as f:
+            groups = [g for p in json.load(f)["parts"] for g in p["groups"] if g["type"] == "map_labelling"]
+        self.assertEqual([q["number"] for q in groups[0]["questions"]], list(range(11, 17)))   # as the facts say
+
+    def test_support_never_sends_a_goodbye_or_the_wrong_language(self):
+        replies = {"deepseek/deepseek-v4.1-flash": "Have a nice day!",
+                   "google/gemini-3.1-flash-lite": "A Writing pass is what you need for this.",
+                   "google/gemma-3-27b-it": "Writing pass bir oyga 49 000 so'm."}
+
+        def fake(model_name, *a, **k):
+            return ({"reply": replies[model_name], "escalate": False, "category": "none", "summary": "", "language": "uz"},
+                    {"model": model_name, "cost": 0.0001})
+        with mock.patch.object(ai, "complete_json_with", fake), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SUPPORT_AI_MODEL", None); os.environ.pop("SUPPORT_AI_FALLBACK", None)
+            r = support_ai.answer("writing nech pul?")
+            self.assertEqual((r["reply"], r["escalate"]), ("Writing pass bir oyga 49 000 so'm.", False))
+            for name in replies:
+                replies[name] = "Have a nice day!"
+            r = support_ai.answer("writing nech pul?")
+            self.assertEqual((r["reply"], r["escalate"]), ("", True))                  # a person answers instead
+            self.assertEqual(support_ai.answer("rahmat")["reply"], "Have a nice day!")
+            replies["google/gemini-3.1-flash-lite"] = "The Writing pass is for you."
+            self.assertEqual(support_ai.answer("writing nech pul?")["reply"], "The Writing pass is for you.")
+
     def test_support_fallback_models(self):
         raw = {"reply": "Salom!", "escalate": False, "category": "none", "summary": "", "language": "uz"}
         tried, broken = [], {"deepseek/deepseek-v4.1-flash", "google/gemini-3.1-flash-lite"}
@@ -5373,6 +5425,19 @@ class YouTubeLongTests(AccountApiBase):
         self.assertIsNone(youtube_shorts.run_due(None, noon))
         self.assertEqual(json.loads(self.admin("/api/admin/youtube/long").body)["state"], "done")
         self.assertFalse(os.path.exists(youtube_long.DIR))
+
+    def test_a_video_on_youtube_gets_a_new_thumbnail(self):
+        self.assertEqual(self.part("thumb0002", 0, b"\x89PNG new").code, 200)
+        bad = self.admin("/api/admin/youtube/long", {"video": "../x", "thumbnail": "thumb0002"})
+        self.assertEqual(bad.code, 400)
+        r = self.admin("/api/admin/youtube/long", {"video": "i32EQYB5JP4", "thumbnail": "thumb0002"})
+        self.assertEqual(r.code, 200, r.body)
+        self.assertEqual(json.loads(r.body)["thumbnail"], "set")
+        sent = self.requests[-1]
+        self.assertTrue(sent.full_url.endswith("thumbnails/set?videoId=i32EQYB5JP4"))
+        self.assertEqual((sent.data, sent.headers["Content-type"]), (b"\x89PNG new", "image/png"))
+        self.assertFalse(os.path.exists(os.path.join(youtube_long.DIR, "thumb0002")))
+        self.assertIsNone(youtube_long.status()["state"])                       # no upload was started
 
     def test_refuses_a_past_publish_time_and_a_missing_file(self):
         self.assertEqual(self.part("abc12345", 0, b"video").code, 200)

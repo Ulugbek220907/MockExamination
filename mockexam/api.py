@@ -1146,7 +1146,8 @@ class AdminYouTubeLongPartHandler(AdminHandler):
 
 
 class AdminYouTubeLongHandler(AdminHandler):
-    """GET how the long-video upload is going; POST starts it (see youtube_long)."""
+    """GET how the long-video upload is going; POST starts it, or gives a video already on
+    YouTube a new thumbnail (see youtube_long)."""
 
     on_done = None        # server.py sets the Telegram note to the owner
 
@@ -1157,7 +1158,10 @@ class AdminYouTubeLongHandler(AdminHandler):
     async def post(self):
         await self.require_admin()
         try:
-            job = await in_thread(youtube_long.start, self.body_json(), AdminYouTubeLongHandler.on_done)
+            body = self.body_json()
+            if body.get("video"):
+                return self.send_json(await in_thread(youtube_long.set_thumbnail, body["video"], body.get("thumbnail")))
+            job = await in_thread(youtube_long.start, body, AdminYouTubeLongHandler.on_done)
         except youtube_long.LongError as e:
             raise ApiError(400, str(e)) from None
         self.send_json(job, 202)

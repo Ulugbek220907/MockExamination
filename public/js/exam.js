@@ -1395,10 +1395,37 @@
       if (ok) this.submit(wantAi);
     }
 
+    /**
+     * AI marking needs an account. Asked here, before the script is sent: a student told on the results page would have
+     * to write the whole test again. Resolves "signed_in", "without" (submit without AI marking) or "back".
+     */
+    async askSignIn() {
+      for (;;) {
+        const choice = await U.modal({
+          title: "Sign in to get AI feedback",
+          bodyHTML: `<p>The AI examiner marks your writing after you sign in. An account is free.</p>
+            <p>Your writing is saved in this browser, so you will not lose it.</p>`,
+          buttons: [
+            { label: "Submit without AI feedback", className: "btn-secondary", value: "without" },
+            { label: "Sign in", className: "btn-primary", value: "signin" },
+          ],
+        });
+        if (choice !== "signin") return choice || "back";
+        if (await window.Account.login(window.t("signin.writing"))) return "signed_in";
+      }
+    }
+
     async submit(wantAi = this.aiMarking) {
       if (this.finished) return;
       this.finished = true;
       clearInterval(this.timer);
+      const written = this.test.tasks.some((task) => U.countWords(this.responses[task.taskNumber]) > 0);
+      if (wantAi && written && !window.Account.user()) {
+        this.saveProgress();
+        const choice = await this.askSignIn();
+        if (choice === "back") return this.resumeTimerAfterFailedSubmit();
+        if (choice === "without") wantAi = false;
+      }
       const done = wantAi
         ? U.loadingOverlay("The examiner is marking your writing…", "This usually takes 30–90 seconds. Please keep this page open.")
         : U.loadingOverlay("Analysing your writing…", "Preparing your feedback.");
