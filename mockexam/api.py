@@ -40,6 +40,8 @@ HTTP API for accounts, plans and payments, examiners and checks, and admin.
   GET  /api/admin/examiners, POST     list / add or update an examiner by email
   GET  /api/admin/users?q=, POST /api/admin/plan   find users / give plan days
   GET  /api/admin/instagram/reels                the daily Instagram reel: the list, what is posted, the next time
+  POST /api/admin/instagram/reels                {"post_now": true}: post the next one now
+  GET  /api/admin/instagram/audio?q=             Instagram's music library: tracks a reel may use
 """
 
 import asyncio
@@ -1058,12 +1060,45 @@ class AdminGrowthHandler(AdminHandler):
         self.send_json(await in_thread(growth.build, self.db, telegram_bot.call, force))
 
 
+def _post_reel_now(audio):
+    return instagram_reels.run_due(force=True, audio=audio)
+
+
 class AdminInstagramReelsHandler(AdminHandler):
-    """The daily Instagram reel: the list, what is posted, the next time, and whether the token may post."""
+    """The daily Instagram reel: GET the list, what is posted and the next time. POST {"post_now": true} posts the next
+    one now, with {"audio": {"id", "volume", "video_volume"}} for a track of Instagram's music library."""
 
     async def get(self):
         await self.require_admin()
         self.send_json(await in_thread(instagram_reels.status))
+
+    async def post(self):
+        await self.require_admin()
+        body = self.body_json()
+        if body.get("post_now") is not True:
+            raise ApiError(400, "Send {\"post_now\": true}.")
+        audio = body.get("audio")
+        if audio is not None and not (isinstance(audio, dict) and str(audio.get("id") or "").isdigit()
+                                      and all(audio.get(k) is None or isinstance(audio[k], int) for k in ("volume", "video_volume"))):
+            raise ApiError(400, "audio needs a numeric id, and whole numbers for the volumes.")
+        if not instagram_reels.instagram.configured():
+            raise ApiError(503, "INSTAGRAM_TOKEN is not set.")
+        posted = await in_thread(_post_reel_now, audio)
+        if not posted:
+            raise ApiError(502, instagram_reels._last["error"] or "Nothing was posted (no reel is waiting, or one is being posted).")
+        self.send_json(posted)
+
+
+class AdminInstagramAudioHandler(AdminHandler):
+    """GET ?q=...: tracks of Instagram's music library that may be attached to a reel (trending ones without q)."""
+
+    async def get(self):
+        await self.require_admin()
+        try:
+            found = await in_thread(instagram_reels.find_audio, self.get_query_argument("q", "")[:100].strip())
+        except instagram_reels.instagram.InstagramError as e:
+            raise ApiError(502, str(e))
+        self.send_json({"audio": found})
 
 
 class AdminYouTubeShortsHandler(AdminHandler):
@@ -1328,6 +1363,7 @@ def routes():
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),
+        (r"/api/admin/instagram/audio", AdminInstagramAudioHandler),
         (r"/api/admin/youtube/shorts", AdminYouTubeShortsHandler),
         (r"/api/admin/youtube/long", AdminYouTubeLongHandler),
         (r"/api/admin/youtube/long/part", AdminYouTubeLongPartHandler),

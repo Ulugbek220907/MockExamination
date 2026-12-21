@@ -5390,6 +5390,12 @@ class InstagramReelTests(AccountApiBase):
 
     TASHKENT = datetime.timezone(datetime.timedelta(hours=5))
 
+    def admin(self, path, body=None):
+        headers = {"Authorization": "Bearer test-admin-token", "Content-Type": "application/json"}
+        if body is None:
+            return self.fetch(path, headers=headers)
+        return self.fetch(path, method="POST", body=json.dumps(body), headers=headers)
+
     def setUp(self):
         super().setUp()
         instagram_reels._failures.clear()
@@ -5513,6 +5519,43 @@ class InstagramReelTests(AccountApiBase):
         self.assertEqual(state["next"]["file"], "reels/c.mp4")
         with mock.patch.object(instagram_reels, "queue", return_value=items[:2]), mock.patch.dict(os.environ, {"INSTAGRAM_MEDIA_BASE": ""}):
             self.assertIsNone(instagram_reels.plan(self.at(20, 20), media)["next"])
+
+    def test_a_reel_can_carry_a_track_and_go_out_now(self):
+        items = [{"file": "reels/a.mp4", "caption": "A\n#ielts", "audio": {"id": "77", "volume": 0}}]
+        get, post, calls, clock = self.fake()
+        with mock.patch.object(instagram_reels, "queue", return_value=items):
+            self.assertEqual(self.run_at(self.at(20, 3), get, post, clock), (None, []))     # not time yet
+            clock["now"] = self.at(20, 3)
+            with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "t", "INSTAGRAM_REELS": "on"}), \
+                    mock.patch.object(instagram, "get", get), mock.patch.object(instagram, "post", post):
+                self.assertTrue(instagram_reels.run_due(self.at(20, 3), sleep=lambda s: None, force=True))
+                self.assertIsNone(instagram_reels.run_due(self.at(20, 3), sleep=lambda s: None, force=True))  # never twice
+        sent = [c[2] for c in calls if c[0] == "POST" and c[1].endswith("/media")]
+        self.assertEqual([json.loads(s["audio_configuration"]) for s in sent],
+                         [{"audio_id": "77", "audio_volume": 1, "video_volume": 100}])
+
+    def test_post_now_and_the_music_search_are_for_admins_and_check_their_input(self):
+        url = "/api/admin/instagram/reels"
+        self.assertEqual(self.fetch(url, method="POST", body='{"post_now": true}',
+                                    headers={"Content-Type": "application/json"}).code, 401)
+        self.assertEqual(self.fetch("/api/admin/instagram/audio").code, 401)
+        self.assertEqual(self.admin(url, {}).code, 400)
+        self.assertEqual(self.admin(url, {"post_now": True, "audio": {"id": "x"}}).code, 400)
+        with mock.patch.dict(os.environ, {"INSTAGRAM_TOKEN": "t"}), \
+                mock.patch.object(instagram_reels, "run_due", return_value={"n": 1, "link": "L"}) as run:
+            self.assertEqual(self.admin(url, {"post_now": True, "audio": {"id": "77", "volume": 15}}).code, 200)
+        run.assert_called_once_with(force=True, audio={"id": "77", "volume": 15})
+        with mock.patch.object(instagram, "get", return_value={"audio": [{"audio_id": "77"}]}) as got:
+            r = self.admin("/api/admin/instagram/audio?q=taxi")
+        self.assertEqual(json.loads(r.body), {"audio": [{"audio_id": "77"}]})
+        self.assertEqual(got.call_args.args[1]["search_query"], "taxi")
+
+    def test_a_reel_held_from_youtube_is_never_next_there(self):
+        items = [{"file": "reels/a.mp4", "caption": "A", "youtube": False}, {"file": "reels/b.mp4", "caption": "B"}]
+        with mock.patch.object(instagram_reels, "queue", return_value=items):
+            self.assertEqual(youtube_shorts.plan(self.at(20, 20), {})["next"]["file"], "reels/b.mp4")
+        with mock.patch.object(instagram_reels, "queue", return_value=items[:1]):
+            self.assertIsNone(youtube_shorts.plan(self.at(20, 20), {})["next"])
 
     def test_every_reel_in_the_list_is_on_the_site_with_a_caption_instagram_takes(self):
         queue = instagram_reels.queue()
