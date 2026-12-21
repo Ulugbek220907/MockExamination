@@ -15,7 +15,10 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
 Settings (Render → testday → Environment):
   INSTAGRAM_TOKEN         the same token as Admin → Growth; posting also needs instagram_content_publish on it
   INSTAGRAM_REELS         "off" stops the posting (it is on by default)
-  A reel with "instagram": false in instagram_reels.json is held back from Instagram (YouTube Shorts still use it).
+  A reel with "instagram": false in instagram_reels.json is held back from Instagram (YouTube Shorts still use it);
+  "youtube": false holds it back from YouTube.
+  "audio": {"id": "...", "volume": 20, "video_volume": 100} adds a track from Instagram's own music library (Meta's
+  Audio API, which only offers music cleared for this use). find_audio() looks a track up.
   INSTAGRAM_REELS_TIME    the Tashkent time posting may start, HH:MM (default 19:00)
   INSTAGRAM_MEDIA_BASE    where Instagram downloads the videos from (default https://www.testday.uz)
 """
@@ -140,12 +143,29 @@ def plan(now, media):
     return {"reels": reels, "postedToday": today, "next": nxt}
 
 
+def _volume(value, default):
+    return min(100, max(1, int(default if value is None else value)))
+
+
+def find_audio(query=""):
+    """Tracks of Instagram's music library an app may attach to a reel (the trending ones without a query)."""
+    params = {"audio_type": "music", "user_id": instagram.account_id()}
+    if query:
+        params["search_query"] = query
+    return instagram.get("ig_audio", params).get("audio") or []
+
+
 def publish(item, sleep=time.sleep, clock=time.monotonic):
     """Posts one reel and returns {"id", "link"}. Raises instagram.InstagramError."""
     account = instagram.account_id()
-    container = instagram.post(f"{account}/media", {
-        "media_type": "REELS", "video_url": video_url(item), "caption": item["caption"],
-        "share_to_feed": "true", "thumb_offset": int(item.get("thumb_offset") or 0)})
+    params = {"media_type": "REELS", "video_url": video_url(item), "caption": item["caption"],
+              "share_to_feed": "true", "thumb_offset": int(item.get("thumb_offset") or 0)}
+    audio = item.get("audio")
+    if audio:
+        params["audio_configuration"] = json.dumps({
+            "audio_id": str(audio["id"]), "audio_volume": _volume(audio.get("volume"), 20),
+            "video_volume": _volume(audio.get("video_volume"), 100)})
+    container = instagram.post(f"{account}/media", params)
     cid = container.get("id")
     if not cid:
         raise instagram.InstagramError("Instagram did not return a container id.")
@@ -170,8 +190,10 @@ def publish(item, sleep=time.sleep, clock=time.monotonic):
     return {"id": media_id, "link": link}
 
 
-def run_due(now=None, on_posted=None, sleep=time.sleep):
-    """Posts today's reel if it is time and none is posted yet. Returns what it posted, or None."""
+def run_due(now=None, on_posted=None, sleep=time.sleep, force=False, audio=None):
+    """Posts today's reel if it is time and none is posted yet. Returns what it posted, or None.
+    `force` skips the time window and today's check (the admin's "post the next one now"); `audio` is the track to
+    use instead of the list's."""
     if not (enabled() and instagram.configured()):
         return None
     if not _lock.acquire(blocking=False):
@@ -180,13 +202,15 @@ def run_due(now=None, on_posted=None, sleep=time.sleep):
         now = time.time() if now is None else now
         start, end = window(now)
         day = _day(now)
-        if not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES:
+        if not force and (not (start <= now < end) or _failures.get(day, 0) >= MAX_FAILURES):
             return None
         try:
             state = plan(now, recent_media())
-            if state["postedToday"] or not state["next"]:
+            if (state["postedToday"] and not force) or not state["next"]:
                 return None
             item = queue()[state["next"]["n"] - 1]
+            if audio:
+                item = {**item, "audio": audio}
             result = publish(item, sleep=sleep)
         except instagram.InstagramError as e:
             _failures[day] = _failures.get(day, 0) + 1

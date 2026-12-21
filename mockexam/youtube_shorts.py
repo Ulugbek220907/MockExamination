@@ -255,11 +255,12 @@ def plan(now, videos=None):
         if v:
             last = i
         reels.append({"n": i + 1, "file": item["file"], "title": title(item), "uploaded": bool(v),
+                      "held": item.get("youtube") is False,
                       "day": _day(v["at"]).isoformat() if v and v.get("at") else None,
                       "link": f"https://youtube.com/shorts/{v['id']}" if v and v.get("id") else None})
     today = _day(now).isoformat()
     return {"reels": reels, "uploadedToday": any(r["day"] == today for r in reels),
-            "next": reels[last + 1] if last + 1 < len(reels) else None}
+            "next": next((r for r in reels[last + 1:] if not r["held"]), None)}
 
 
 def run_due(db=None, now=None, on_posted=None, force=False):
