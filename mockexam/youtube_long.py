@@ -7,6 +7,7 @@ A long video is too big for one request (the server takes about 4 MB a request),
   2. POST /api/admin/youtube/long   {"file", "size", "sha256", "title", "description", "tags", "publishAt",
      "thumbnail"?: <another file id>}: checks the file and uploads it to YouTube in the background (a resumable upload
      in 8 MB pieces). With publishAt (an ISO time) the video stays private and YouTube publishes it at that time.
+     {"video": <YouTube id>, "thumbnail": <file id>} instead gives a video already on YouTube a new thumbnail.
   3. GET /api/admin/youtube/long   how the job is going: state (uploading, done, failed), the video link, the error.
 
 On the Tashkent day the video is published no daily Short goes out (youtube_shorts.skip_day), as the owner asked.
@@ -38,7 +39,9 @@ UPLOAD_URL = ("https://www.googleapis.com/upload/youtube/v3/videos"
               "?uploadType=resumable&part=snippet,status&notifySubscribers=true")
 THUMB_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={}"
 
+MAX_THUMB_BYTES = 2 * 1024 * 1024      # YouTube's own limit
 _ID = re.compile(r"[a-z0-9]{8,40}")
+_VIDEO = re.compile(r"[\w-]{11}", re.ASCII)
 _lock = threading.Lock()
 _parts = {}       # file id -> next piece number
 _job = {"state": None}
@@ -182,6 +185,34 @@ def _resumable_put(location, token, path, size):
     raise youtube_shorts.YouTubeError("YouTube did not confirm the upload")
 
 
+def _send_thumbnail(video_id, path):
+    with open(path, "rb") as f:
+        img = f.read()
+    youtube_shorts._request(urllib.request.Request(
+        THUMB_URL.format(video_id), data=img, method="POST",
+        headers={"Authorization": f"Bearer {youtube_shorts.access_token()}",
+                 "Content-Type": "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"}), 60)
+
+
+def set_thumbnail(video_id, file_id):
+    """Replaces the thumbnail of a video that is already on YouTube. Returns {"video", "link", "thumbnail"}."""
+    if not youtube_shorts.configured():
+        raise LongError("YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN are not all set")
+    if not _VIDEO.fullmatch(video_id or ""):
+        raise LongError("video must be a YouTube video id")
+    path, size = _check_file(file_id)
+    if size > MAX_THUMB_BYTES:
+        raise LongError("a thumbnail must be under 2 MB")
+    try:
+        _send_thumbnail(video_id, path)
+    except youtube_shorts.YouTubeError as e:
+        raise LongError(f"YouTube did not take the thumbnail: {e}") from None
+    with _lock:
+        os.remove(path)
+        _parts.pop(file_id, None)
+    return {"video": video_id, "link": f"https://youtu.be/{video_id}", "thumbnail": "set"}
+
+
 def _run(path, size, meta, thumb, at, on_done):
     try:
         token = youtube_shorts.access_token()
@@ -201,12 +232,7 @@ def _run(path, size, meta, thumb, at, on_done):
             youtube_shorts.skip_day(at.astimezone(youtube_shorts.TASHKENT).date())
         if thumb:
             try:
-                with open(thumb, "rb") as f:
-                    img = f.read()
-                youtube_shorts._request(urllib.request.Request(
-                    THUMB_URL.format(video["id"]), data=img, method="POST",
-                    headers={"Authorization": f"Bearer {youtube_shorts.access_token()}",
-                             "Content-Type": "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"}), 60)
+                _send_thumbnail(video["id"], thumb)
                 _job["thumbnail"] = "set"
             except youtube_shorts.YouTubeError as e:
                 _job["thumbnail"] = f"not set: {e}"
