@@ -1038,6 +1038,18 @@ class TelegramCardHandler(BaseHandler):
         self.finish(png)
 
 
+class AdminSupportMessageHandler(AdminHandler):
+    """POST {"to": <Telegram ID>, "text"}: the support bot sends the team's message to a student who has written to it."""
+
+    async def post(self):
+        await self.require_admin()
+        body = self.body_json()
+        try:
+            self.send_json(await in_thread(telegram_bot.message_student, body.get("to"), body.get("text")))
+        except (ValueError, telegram_bot.TelegramError) as e:
+            raise ApiError(400, str(e)) from None
+
+
 class AdminTelegramCommentsHandler(AdminHandler):
     """Comments under the channel's posts and the bot's replies (in memory since the last deploy)."""
 
@@ -1364,6 +1376,7 @@ def routes():
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
         (r"/api/admin/telegram/post", AdminTelegramPostHandler),
         (r"/api/telegram/card/([0-9a-f]{20})\.png", TelegramCardHandler),
+        (r"/api/admin/telegram/support-message", AdminSupportMessageHandler),
         (r"/api/admin/telegram/comments", AdminTelegramCommentsHandler),
         (r"/api/admin/growth", AdminGrowthHandler),
         (r"/api/admin/instagram/reels", AdminInstagramReelsHandler),

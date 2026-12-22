@@ -630,6 +630,31 @@ def support_reply(student, lang, text):
         report_problem(student, r["category"], r["summary"] or text[:200], text, f"{conversation}\nYou: {reply}")
 
 
+_sent_by_team = set()    # (student id, text): the same words never go to a student twice
+
+
+def message_student(student_id, text):
+    """A message from the team to a student who has written to the support bot (Telegram lets a bot write only to them).
+    The conversation remembers it, so the AI agent knows what was said. Raises TelegramError or ValueError."""
+    text = str(text or "").strip()
+    if isinstance(student_id, bool) or not isinstance(student_id, int) or student_id <= 0:
+        raise ValueError("to must be the student's Telegram ID")
+    if not text or len(text) > 4000:
+        raise ValueError("text must have 1 to 4000 characters")
+    key = (student_id, text)
+    with _threads_lock:
+        if key in _sent_by_team:
+            raise ValueError("this message was already sent to this student")
+        _sent_by_team.add(key)
+    try:
+        sent = call("support", "sendMessage", {"chat_id": student_id, "text": text})
+    except TelegramError:
+        _sent_by_team.discard(key)
+        raise
+    support_ai.remember_reply(student_id, text)
+    return {"to": student_id, "messageId": (sent or {}).get("message_id")}
+
+
 def handle_support(db, update):
     if "callback_query" in update:      # Publish / Skip under a channel post sent to the owner; any other just stops spinning
         query = update["callback_query"]

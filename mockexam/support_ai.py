@@ -106,7 +106,7 @@ def facts():
         f"- Free: {accounts.FREE_TESTS_PER_MODULE} tests in every paper, no payment. Listening, Reading and Writing "
         "need no sign-up; Speaking needs a free account.",
         "- Only Academic Reading is offered (no General Training Reading).",
-        "- IELTS format only: there is no separate CEFR or Multilevel test. The result page shows roughly which CEFR "
+        "- IELTS format only: there is no separate CEFR or Multilevel test yet. We plan to add one in the future, with no date to give. The result page shows roughly which CEFR "
         "level (B1, B2, C1) a band matches, and IELTS practice still builds the same English skills.",
         "- Bands shown by TestDay are a practice estimate, never an official result. We never promise a band.",
         "- Listening and Reading are marked at once with explained answers. Writing and Speaking are marked by AI.",
@@ -186,7 +186,7 @@ You: Speaking pass bir oyga {sp_uzs} (Click yoki Payme orqali). Kartada to'lasan
 Student: Men to'lov qildim, lekin pass ochilmadi
 You: Uzr, noqulaylik uchun. Hozir tekshirtiraman. TestDay'dagi emailingizni va buyurtma raqamini (MX bilan boshlanadi) yozib yubora olasizmi?
 Student: CEFR ham bormi?
-You: Hozircha faqat IELTS formatidagi testlar bor, alohida CEFR yoki Multilevel testi yo'q. Lekin natija sahifasida ballingiz taxminan qaysi CEFR darajasiga to'g'ri kelishi ko'rinadi.
+You: Hozircha faqat IELTS formatidagi testlar bor, alohida CEFR yoki Multilevel testi hali yo'q. Kelajakda qo'shish niyatimiz bor. Hozircha natija sahifasida ballingiz taxminan qaysi CEFR darajasiga to'g'ri kelishi ko'rinadi.
 Student: AI feedback qayerda?
 You: Avval akkauntingizga kiring, keyin Writing testini tugatib, Finish tugmasini bosing. AI feedback yoqilgan bo'lsin. Taxminan bir daqiqadan keyin ball va izohlar natija sahifasida ko'rinadi.
 Student: Нархи қанча?
@@ -290,6 +290,12 @@ def remember(chat_id, student_text, reply):
         if len(_history) > 5000:
             for k in list(_history)[:2500]:
                 del _history[k]
+
+
+def remember_reply(chat_id, text):
+    """A message the team sent to the student, not an answer of the AI."""
+    with _history_lock:
+        _history.setdefault(chat_id, []).append((time.time(), "You", text[:MAX_QUESTION]))
 
 
 # --------------------------------------------------------------------------
