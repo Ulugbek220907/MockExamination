@@ -3743,6 +3743,18 @@ class TelegramTests(AccountApiBase):
         self.hook("support", reply)
         self.assertEqual(self.said("copyMessage")[-1]["chat_id"], 403)
 
+    def test_the_team_writes_to_a_student(self):
+        self.ai_answer()
+        path, body = "/api/admin/telegram/support-message", {"to": 408, "text": "Kechikkanimiz uchun uzr."}
+        no_token = self.fetch(path, method="POST", body=json.dumps(body), headers={"Content-Type": "application/json"})
+        self.assertEqual(no_token.code, 401)
+        self.assertEqual(self.admin(path, body).code, 200)
+        self.assertEqual([p["text"] for p in self.said("sendMessage") if p["chat_id"] == 408], [body["text"]])
+        self.assertEqual(support_ai.history(408), [("You", body["text"])])
+        for bad in (body, {"to": "408", "text": "x"}, {"to": -100123, "text": "x"}, {"to": 408, "text": " "}):
+            self.assertEqual(self.admin(path, bad).code, 400, bad)                     # never twice, only to a person
+        self.assertEqual(len([p for p in self.said("sendMessage") if p["chat_id"] == 408]), 1)
+
     def test_support_agent_failure_limits_and_media(self):
         seen, rows = self.ai_answer()
         with mock.patch.object(support_ai, "answer", side_effect=ai.AiError("down")):
@@ -3826,7 +3838,7 @@ class TelegramTests(AccountApiBase):
 
     def test_support_facts_answer_what_students_asked(self):
         facts = support_ai.facts()
-        for words in ("no separate CEFR", "Map labelling", "Where the AI feedback is", "What is free, exactly",
+        for words in ("no separate CEFR", "plan to add one", "Map labelling", "Where the AI feedback is", "What is free, exactly",
                       "How to improve Writing"):
             self.assertIn(words, facts)
         with open(os.path.join(os.path.dirname(server.__file__),
