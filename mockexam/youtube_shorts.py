@@ -22,8 +22,9 @@ Settings (Render → testday → Environment):
   YOUTUBE_TIME       the Tashkent time uploads may start, HH:MM (default 18:00)
   YOUTUBE_PRIVACY    public (default), unlisted or private
   YOUTUBE_CHANNEL_ID the channel whose feed is read (default: @Testdayuz)
-  YOUTUBE_LONG_DAYS  Tashkent weekdays kept for the long videos, when no Short goes out (default "tue,fri";
-                     "none" for every day). A long video scheduled through youtube_long also keeps its day free.
+  YOUTUBE_LONG_DAYS  Tashkent weekdays kept for the long videos, when no Short goes out, for example
+                     "tue,fri" (default "none": a Short every day). A long video scheduled through youtube_long
+                     keeps its own day free either way.
 """
 
 import datetime
@@ -92,7 +93,7 @@ _WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 def long_days():
     """Weekday numbers (Monday 0) with a long video and no Short."""
-    value = (os.environ.get("YOUTUBE_LONG_DAYS", "").strip() or "tue,fri").lower()
+    value = (os.environ.get("YOUTUBE_LONG_DAYS", "").strip() or "none").lower()
     return {_WEEKDAYS.index(d[:3]) for d in re.split(r"[\s,]+", value) if d[:3] in _WEEKDAYS}
 
 
