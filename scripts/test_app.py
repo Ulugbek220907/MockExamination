@@ -5295,7 +5295,8 @@ class YouTubeShortsTests(AccountApiBase):
         youtube_shorts._done.clear()
         self.entries = [("vid3", youtube_shorts.title(queue[2]), "2026-12-21T13:05:00+00:00")]
         state = youtube_shorts.plan(self.at(22, 20))
-        self.assertEqual((state["next"]["n"], state["uploadedToday"]), (4, False))
+        after = next(i + 1 for i, r in enumerate(queue) if i > 2 and r.get("youtube") is not False)
+        self.assertEqual((state["next"]["n"], state["uploadedToday"]), (after, False))
         self.assertEqual(state["reels"][2]["link"], "https://youtube.com/shorts/vid3")
         self.assertTrue(youtube_shorts.plan(self.at(21, 20))["uploadedToday"])
         # An unreadable feed uploads nothing.
@@ -5306,7 +5307,7 @@ class YouTubeShortsTests(AccountApiBase):
 
     def test_no_short_on_long_video_days(self):
         with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": ""}):
-            self.assertEqual(youtube_shorts.long_days(), {1, 4})          # default: Tuesday and Friday
+            self.assertEqual(youtube_shorts.long_days(), set())           # default: a Short every day
         with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": "tue, fri"}):
             self.assertIsNone(youtube_shorts.run_due(self.db, self.at(22, 18, 5)))   # 22 Dec 2026 is a Tuesday
             self.assertEqual(self.requests, [])
@@ -5436,6 +5437,9 @@ class YouTubeLongTests(AccountApiBase):
         noon = datetime.datetime(day.year, day.month, day.day, 18, 5, tzinfo=youtube_shorts.TASHKENT).timestamp()
         self.assertIsNone(youtube_shorts.run_due(None, noon))
         self.assertEqual(json.loads(self.admin("/api/admin/youtube/long").body)["state"], "done")
+        until = time.monotonic() + 5          # the upload thread removes the pieces just after it says "done"
+        while os.path.exists(youtube_long.DIR) and time.monotonic() < until:
+            time.sleep(0.02)
         self.assertFalse(os.path.exists(youtube_long.DIR))
 
     def test_a_video_on_youtube_gets_a_new_thumbnail(self):
