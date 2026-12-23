@@ -1307,6 +1307,19 @@ class AccountApiTests(AccountApiBase):
         r, data = self.call("GET", "/api/history", cookie=cookie)
         self.assertEqual(len(data["items"]), 1)
 
+    def test_history_comes_in_pages(self):
+        cookie, _ = self.login("many.tests@example.com")
+        for i in range(23):
+            r, _ = self.call("POST", "/api/reading/academic-reading-01/submit", {"answers": {}, "timeSpentSeconds": i}, cookie=cookie)
+            self.assertEqual(r.code, 200)
+        _, first = self.call("GET", "/api/history", cookie=cookie)
+        _, rest = self.call("GET", "/api/history?offset=20", cookie=cookie)
+        self.assertEqual((len(first["items"]), first["more"]), (20, True))
+        self.assertEqual((len(rest["items"]), rest["more"]), (3, False))
+        self.assertEqual(len({i["id"] for i in first["items"] + rest["items"]}), 23)
+        _, odd = self.call("GET", "/api/history?offset=x", cookie=cookie)
+        self.assertEqual(odd, first)
+
     def test_progress_points(self):
         cookie, _ = self.login("progress@example.com")
         r, data = self.call("GET", "/api/progress")

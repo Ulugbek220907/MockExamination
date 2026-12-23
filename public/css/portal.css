@@ -394,6 +394,8 @@ h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
 .history-table th, .history-table td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--rule-soft); vertical-align: middle; }
 .history-table th { font-size: 0.78rem; color: var(--muted); font-weight: 700; letter-spacing: 0.02em; background: transparent; }
 .history-table tr:last-child td { border-bottom: none; }
+.history-table tr:focus { outline: none; }
+.history-more { margin-top: 16px; }
 
 /* Pre-test instructions -------------------------------------------------------------- */
 #verification-view.active { background: var(--ground); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
