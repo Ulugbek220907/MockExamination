@@ -255,6 +255,7 @@
       const el = e.target.closest("[data-action]");
       if (!el) return;
       if (el.dataset.action === "start") this.prepare(el.dataset.test, el.dataset.mode, el);
+      if (el.dataset.action === "history-more") this.showMoreHistory(el);
       if (el.dataset.action === "practice-type") this.startPractice(el.dataset.type, el);
       if (el.dataset.action === "retake" && this.lastResult) {
         if (this.lastResult.module === "practice") this.startPractice(this.lastResult.type, el);
@@ -640,10 +641,15 @@
 
     async loadHistory() {
       let items = [];
+      let more = false;
       try {
-        items = (await U.api(`/api/history?clientId=${encodeURIComponent(U.clientId())}`)).items || [];
+        const data = await U.api(`/api/history?clientId=${encodeURIComponent(U.clientId())}`);
+        items = data.items || [];
+        more = Boolean(data.more);
       } catch (e) { return; }
       this.history = items;
+      this.historyMore = more;   // older tests wait on the server until "See more" is pressed
+      this.historyShown = 3;
       // The latest attempt at each test marks it as taken.
       const ridden = {};
       [...items].reverse().forEach((i) => { ridden[i.testId] = { band: i.bandScore, module: i.module }; });
@@ -656,6 +662,29 @@
       this.renderHistory(items);
     }
 
+    /* "See more" under the recent tests: ten more rows, asked from the server only when the loaded ones run out. */
+    async showMoreHistory(button) {
+      const from = this.historyShown;
+      const list = this.history;
+      if (from + 10 > list.length && this.historyMore) {
+        button.disabled = true;
+        try {
+          const data = await U.api(`/api/history?clientId=${encodeURIComponent(U.clientId())}&offset=${list.length}`);
+          if (this.history !== list) return;   // the list was loaded again meanwhile
+          list.push(...(data.items || []));
+          this.historyMore = Boolean(data.more);
+        } catch (e) {
+          button.disabled = false;
+          button.textContent = t("Could not load. Try again");
+          return;
+        }
+      }
+      this.historyShown = from + 10;
+      this.renderHistory(list);
+      const row = document.querySelectorAll("#history-section tbody tr")[from];
+      if (row) { row.tabIndex = -1; row.focus({ preventScroll: true }); }
+    }
+
     renderHistory(items) {
       const section = document.getElementById("history-section");
       if (!section || !items.length) return;
@@ -666,7 +695,7 @@
         <p class="muted-text section-sub">${Account.user() ? t("Saved in your account.") : t("Saved for this browser only. Sign in to keep them on every device.")}</p>
         <div class="table-scroll"><table class="history-table">
           <thead><tr><th scope="col">${t("Date")}</th><th scope="col">${t("Test")}</th><th scope="col">${t("Result")}</th><th scope="col">${t("Time used")}</th></tr></thead>
-          <tbody>${items.slice(0, 10).map((i) => {
+          <tbody>${items.slice(0, this.historyShown).map((i) => {
             const test = testOf(i.testId);
             const name = test ? `${MODULE_LABELS[test.module]}, ${this.testName(test)}` : i.testId;
             // A Speaking row with a band or a marking note has a long result; on phones it gets a line of its own.
@@ -684,7 +713,9 @@
               <td>${U.formatDuration(i.timeSpentSeconds)}</td>
             </tr>`;
           }).join("")}</tbody>
-        </table></div>`;
+        </table></div>
+        ${items.length > this.historyShown || this.historyMore
+          ? `<button type="button" class="btn-secondary history-more" data-action="history-more">${t("See more")}</button>` : ""}`;
     }
 
     speakingHistoryCell(i) {

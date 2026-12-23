@@ -12,7 +12,7 @@ Serves the single-page app from public/ and a JSON API:
   POST /api/listening/<id>/submit      mark a listening test (results include the transcript)
   POST /api/writing/<id>/submit        analyse (and optionally AI-mark) a writing test
   /api/speaking/...                    record a speaking test and play it back (see mockexam/api.py)
-  GET  /api/history[?clientId=<uuid>]  recent attempts: the account's, or this browser's
+  GET  /api/history[?clientId=<uuid>][&offset=N]  recent attempts, 20 at a time: the account's, or this browser's
   GET  /api/admin/stats                totals (admin session or ADMIN_TOKEN)
   POST /api/admin/refresh              reload test content (admin session or ADMIN_TOKEN)
   POST /api/admin/sync-content         upload new and changed tests from content/ to Supabase; GET shows progress
@@ -721,14 +721,24 @@ class PracticeCheckHandler(BaseHandler):
 
 
 class HistoryHandler(BaseHandler):
+    """The newest attempts, 20 at a time: ?offset= gives the ones after those already shown, "more" says there are more."""
+    PAGE, LONGEST = 20, 500
+
     async def get(self):
         user_id = self.current_user
         client_id = clean_client_id(self.get_query_argument("clientId", ""))
         if not user_id and not client_id:
-            return self.send_json({"items": []})
+            return self.send_json({"items": [], "more": False})
+        try:
+            offset = max(0, min(int(self.get_query_argument("offset", "0")), self.LONGEST))
+        except ValueError:
+            offset = 0
+        end = offset + self.PAGE
+        limit = end + 1      # from each paper, as they are merged by date; one more says whether there is another page
+
         async def scored():
             try:
-                return await in_thread(lambda: STORE.list_history(client_id, 20, user_id=user_id))
+                return await in_thread(lambda: STORE.list_history(client_id, limit, user_id=user_id))
             except Exception:
                 log.exception("Could not load history")
                 return []
@@ -737,14 +747,14 @@ class HistoryHandler(BaseHandler):
             if not user_id:
                 return []
             try:
-                return await in_thread(speaking.history_items, STORE.db, user_id, 20)
+                return await in_thread(speaking.history_items, STORE.db, user_id, limit)
             except Exception:
                 log.exception("Could not load speaking history")
                 return []
 
         first, second = await asyncio.gather(scored(), spoken())
         items = sorted(first + second, key=lambda i: i["createdAt"] or "", reverse=True)
-        self.send_json({"items": items[:20]})
+        self.send_json({"items": items[offset:end], "more": len(items) > end and end <= self.LONGEST})
 
 
 ADMIN_STATS_SECONDS = float(os.environ.get("ADMIN_STATS_SECONDS", "60"))
