@@ -37,6 +37,7 @@ HTTP API for accounts, plans and payments, examiners and checks, and admin.
   GET  /api/admin/orders, POST /api/admin/orders/<id>/(confirm|refund|cancel)
   GET  /api/admin/click, POST /api/admin/click/check   Click settings, recent callbacks, and a check of the keys
   GET  /api/admin/ai-usage                       what the AI examiner cost in the last 30 days, and who used it most
+  POST /api/admin/speaking-check                 whether Speaking marking works now (one short recording, nothing kept)
   GET  /api/admin/examiners, POST     list / add or update an examiner by email
   GET  /api/admin/users?q=, POST /api/admin/plan   find users / give plan days
   GET  /api/admin/instagram/reels                the daily Instagram reel: the list, what is posted, the next time
@@ -53,7 +54,7 @@ import re
 
 import tornado.web
 
-from . import accounts, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel, youtube_long, youtube_shorts
+from . import accounts, ai, ai_usage, analytics, auth, billing, checks, growth, guard, instagram_reels, notify, speaking, speaking_adaptive, speaking_ai, support_ai, telegram_bot, telegram_card, telegram_channel, youtube_long, youtube_shorts
 from .dbcache import gather
 from .web import BaseHandler, in_thread
 
@@ -987,7 +988,7 @@ class TelegramHookHandler(BaseHandler):
 
 class AdminTelegramPostHandler(AdminHandler):
     """POST: put a post into a channel through @testdayuzbot. {"text", "photo_url"?, "button_text"?, "button_url"?,
-    "channel"?}; {"check": true} only checks it. While review is on, posts go to the test channel (@testdayofficial)
+    "audio_url"?, "after"?, "channel"?}; {"check": true} only checks it. While review is on, posts go to the test channel (@testdayofficial)
     and the owner publishes them to @testdayuz with the button @testdaysupportbot sends; a post straight to @testdayuz
     is refused (409). GET (?channel=): whether the bot can post there, and the posts since the last deploy."""
 
@@ -1197,6 +1198,21 @@ class AdminAiUsageHandler(AdminHandler):
         self.send_json(data)
 
 
+class AdminSpeakingCheckHandler(AdminHandler):
+    """POST: one short recording through the AI examiner, to see that Speaking marking works. Nothing is kept."""
+
+    async def post(self):
+        await self.require_admin()
+
+        def check():
+            with open(os.path.join(instagram_reels.PUBLIC_DIR, "telegram", "listening-savol.mp3"), "rb") as f:
+                return speaking_ai.check_marking(self.store, f.read(), "audio/mpeg")
+        try:
+            self.send_json(await in_thread(check))
+        except (ai.AiError, speaking_ai.ReviewError) as e:
+            raise ApiError(502, str(e))
+
+
 class AdminOrdersHandler(AdminHandler):
     async def get(self):
         await self.require_admin()
@@ -1374,6 +1390,7 @@ def routes():
         (r"/api/admin/support-ai", AdminSupportAiHandler),
         (r"/api/admin/click/check", AdminClickCheckHandler),
         (r"/api/admin/ai-usage", AdminAiUsageHandler),
+        (r"/api/admin/speaking-check", AdminSpeakingCheckHandler),
         (r"/api/admin/telegram/post", AdminTelegramPostHandler),
         (r"/api/telegram/card/([0-9a-f]{20})\.png", TelegramCardHandler),
         (r"/api/admin/telegram/support-message", AdminSupportMessageHandler),

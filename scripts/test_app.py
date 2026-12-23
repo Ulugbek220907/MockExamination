@@ -1589,6 +1589,21 @@ class SpeakingAiTests(AccountApiBase):
         stats = speaking_ai.answer_stats(m, "Um I live (pause) in a flat, er, yes [unclear].")
         self.assertEqual((stats["words"], stats["fillers"]), (6, 2))
 
+    def test_admin_check_that_marking_works(self):
+        path, headers = "/api/admin/speaking-check", {"Authorization": "Bearer test-admin-token", "Content-Type": "application/json"}
+        self.assertEqual(self.fetch(path, method="POST", body="{}", headers={"Content-Type": "application/json"}).code, 401)
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test", "ADMIN_TOKEN": "test-admin-token"}), \
+                mock.patch("mockexam.ai._post", self.fake_post):
+            r = self.fetch(path, method="POST", body="{}", headers=headers)
+            self.assertEqual(r.code, 200, r.body)
+            data = json.loads(r.body)
+            self.assertEqual((data["ok"], data["band"], len(self.calls)), (True, 6.0, 2))
+            self.assertEqual(self.calls[0]["messages"][1]["content"][1]["input_audio"]["format"], "mp3")
+            self.fail_with = ai.AiError("The AI examiner returned an error (404).")
+            r = self.fetch(path, method="POST", body="{}", headers=headers)
+            self.assertEqual(r.code, 502)
+            self.assertIn("404", json.loads(r.body)["error"])
+
     def test_ai_examiner_test_is_rated(self):
         t = SPEAKING[0]
         cookie, _ = self.login("ai.speaker@example.com")
@@ -3577,6 +3592,8 @@ class TelegramTests(AccountApiBase):
         def fake(bot, method, payload=None, timeout=10):
             self.calls.append((bot, method, payload or {}))
             self.next_id += 1
+            if method == "copyMessages":
+                return [{"message_id": self.next_id + i} for i in range(len(payload["message_ids"]))]
             return {"message_id": self.next_id}
         for patcher in (mock.patch.dict(os.environ, self.ENV), mock.patch.object(telegram_bot, "call", fake)):
             patcher.start()
@@ -4026,6 +4043,31 @@ class TelegramTests(AccountApiBase):
         self.assertEqual(len(posts), 1)
         self.assertEqual((posts[0]["message_id"], posts[0]["review"]), (test_id, "sent"))
         self.assertRegex(posts[0]["published"], r"^https://t\.me/testdayuz/\d+$")
+
+    def test_a_picture_its_audio_and_a_text_are_published_together(self):
+        body = {"text": "Yechib ko'ring", "photo_url": "https://www.testday.uz/telegram/listening-savol.png",
+                "audio_url": "https://www.testday.uz/telegram/listening-savol.mp3", "after": "Muammo tuzatildi."}
+        for bad in ({"audio_url": "http://www.testday.uz/a.mp3"}, {"after": "x" * 4097}):
+            self.assertEqual(self.admin("/api/admin/telegram/post", {**body, **bad}).code, 400)
+        r = self.admin("/api/admin/telegram/post", body)
+        self.assertEqual(r.code, 200, r.body)
+        first = json.loads(r.body)["message_id"]
+        sent = [(m, p["chat_id"]) for b, m, p in self.calls]
+        self.assertEqual(sent, [("sendPhoto", "@testdayofficial"), ("sendAudio", "@testdayofficial"),
+                                ("sendMessage", "@testdayofficial"), ("sendMessage", 900)])
+        ids = [first, first + 1, first + 2]
+        data = [b["callback_data"] for b in self.said("sendMessage")[-1]["reply_markup"]["inline_keyboard"][0]]
+        self.assertEqual(data, ["pub:" + ",".join(map(str, ids)), "skip:" + ",".join(map(str, ids))])
+        self.tap(data[0])
+        self.tap(data[0])
+        self.timers[0][1]()                                    # the timer finds it published already
+        self.assertEqual(self.said("copyMessages"), [{"chat_id": "@testdayuz", "from_chat_id": "@testdayofficial",
+                                                      "message_ids": ids}])
+        self.assertFalse(self.said("copyMessage"))
+        # Untouched, all of it goes out by itself.
+        self.admin("/api/admin/telegram/post", body)
+        self.timers[1][1]()
+        self.assertEqual([len(p["message_ids"]) for p in self.said("copyMessages")], [3, 3])
 
     def test_daily_post_skip_failure_and_no_owner(self):
         test_id = json.loads(self.admin("/api/admin/telegram/post", {"text": "Ikkinchi post"}).body)["message_id"]

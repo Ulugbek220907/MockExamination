@@ -9,6 +9,8 @@ The TestDay Telegram channel (@testdayuz), run by @testdayuzbot.
                TELEGRAM_AUTO_PUBLISH_MINUTES (120; a deploy in between drops the timer). Posting straight to
                @testdayuz is refused unless TELEGRAM_REVIEW=off. The last POSTS_KEPT posts are kept in memory.
   quizzes      {"poll": {"question", "options", "correct", "explanation"}} posts a Telegram quiz instead of a text.
+  followed by  {"audio_url", "after"} send an audio file, then a plain text, right behind a photo or a text. The parts are one
+               post for the review: one Publish button copies them all, in order.
   cards        {"card": {"label", "blocks"}} draws a picture (telegram_card) and posts the text as its caption.
   formatting   The first line (the hook) is bold. **bold** and __italic__ mark words; lines that start with "> " make
                one quote block. The marks never reach Telegram: they become message entities.
@@ -233,12 +235,19 @@ def check_post(body):
         if not _ALLOWED_BUTTON.match(url):
             raise PostError("button_url must be a testday.uz or t.me address.")
         button = {"text": label, "url": url}
+    audio, after = str(body.get("audio_url") or "").strip(), str(body.get("after") or "").strip()
+    if poll and (audio or after):
+        raise PostError("A quiz poll is a post of its own: send it without audio_url or after.")
+    if audio and not audio.startswith("https://"):
+        raise PostError("audio_url must be an https:// address.")
+    if len(after) > MAX_TEXT:
+        raise PostError(f"The text after the post is {len(after)} characters; Telegram allows {MAX_TEXT}.")
     target = pick_channel(body.get("channel"))
     if review_on() and target == _norm(channel()) and target != review_channel():
         raise ReviewFirst(f"Posts go to {review_channel()} first. The owner checks it there; it goes to "
                           f"{channel()} with the Publish button, or by itself later unless the owner taps Skip.")
     return {"text": text or (poll or {}).get("question", ""), "entities": entities, "photo_url": photo,
-            "card": card, "button": button, "poll": poll, "channel": target}
+            "card": card, "button": button, "poll": poll, "audio_url": audio, "after": after, "channel": target}
 
 
 def _link(chat, message_id):
@@ -283,6 +292,13 @@ def post(call, body, owner=None):
             message["entities"] = p["entities"]
         sent = call("student", "sendMessage", message)
     message_id = (sent or {}).get("message_id")
+    more = []
+    if p["audio_url"]:
+        more.append(call("student", "sendAudio", {"chat_id": p["channel"], "audio": p["audio_url"]}))
+    if p["after"]:
+        more.append(call("student", "sendMessage", {"chat_id": p["channel"], "text": p["after"],
+                                                    "link_preview_options": {"is_disabled": True}}))
+    more = [m["message_id"] for m in more if m and m.get("message_id")]
     link = _link(p["channel"], message_id)
     log.info("Telegram channel: posted message %s to %s", message_id, p["channel"])
     row = {"at": time.time(), "channel": p["channel"], "message_id": message_id, "link": link, "text": p["text"],
@@ -292,12 +308,12 @@ def post(call, body, owner=None):
     if p["channel"] == review_channel() and message_id and review_on():
         minutes = auto_publish_minutes()
         when = time.time() + minutes * 60 if minutes else None
-        status, note = _ask_owner(call, owner, message_id, link, p["text"], when, poll=bool(p["poll"]))
+        status, note = _ask_owner(call, owner, message_id, link, p["text"], when, poll=bool(p["poll"]), more=more)
         row["review"] = out["review"] = status
         row["owner_note"] = note
         if when and status == "sent":
             row["auto_publish_at"] = out["auto_publish_at"] = when
-            _schedule(minutes * 60, lambda: _auto_publish(call, message_id))
+            _schedule(minutes * 60, lambda: _auto_publish(call, message_id, more))
     with _lock:
         _posts.append(row)
     return out
@@ -307,7 +323,7 @@ def _tashkent(ts):
     return time.strftime("%H:%M", time.gmtime(ts + 5 * 3600))
 
 
-def _ask_owner(call, owner, message_id, link, text, when=None, poll=False):
+def _ask_owner(call, owner, message_id, link, text, when=None, poll=False, more=()):
     """The owner gets the test post's link with Publish and Skip buttons. Returns ("sent" or why not, the message)."""
     if owner is None:
         return "not sent: TELEGRAM_ADMIN_CHAT_ID is not set", None
@@ -317,8 +333,9 @@ def _ask_owner(call, owner, message_id, link, text, when=None, poll=False):
              f"Publish sends it now." if when else f"Publish copies it to {channel()} exactly as it looks then.")
     note = (f"📝 New {kind} in {review_channel()}:\n{link or review_channel()}\n\n«{first}»\n\n"
             f"Check it there (you can edit it there too). {later}")
-    keyboard = [[{"text": f"✅ Publish to {channel()}", "callback_data": f"pub:{message_id}"},
-                 {"text": "✖ Skip", "callback_data": f"skip:{message_id}"}]]
+    ids = ",".join(str(i) for i in (message_id, *more))     # in the button, so a deploy does not lose the parts
+    keyboard = [[{"text": f"✅ Publish to {channel()}", "callback_data": f"pub:{ids}"},
+                 {"text": "✖ Skip", "callback_data": f"skip:{ids}"}]]
     try:
         sent = call("support", "sendMessage", {"chat_id": owner, "text": note,
                                                "reply_markup": {"inline_keyboard": keyboard}})
@@ -359,14 +376,18 @@ def _close_note(call, chat_id, message_id, text, line):
         log.warning("Telegram channel: could not update the owner's message: %s", e)
 
 
-def _publish(call, test_id):
-    """Copies test post `test_id` into the main channel once. Returns (link, already) or raises what Telegram said.
+def _publish(call, test_id, more=()):
+    """Copies test post `test_id` (and the messages `more` that follow it) into the main channel once. Returns (link, already) or raises what Telegram said.
     Call with _publish_lock held."""
     done = _published.get(test_id)
     if done:
         return done, True
-    sent = call("student", "copyMessage", {"chat_id": channel(), "from_chat_id": review_channel(),
-                                           "message_id": test_id})
+    if more:
+        sent = (call("student", "copyMessages", {"chat_id": channel(), "from_chat_id": review_channel(),
+                                                 "message_ids": [test_id, *more]}) or [None])[0]
+    else:
+        sent = call("student", "copyMessage", {"chat_id": channel(), "from_chat_id": review_channel(),
+                                               "message_id": test_id})
     link = _link(_norm(channel()), (sent or {}).get("message_id")) or channel()
     _published[test_id] = link
     if len(_published) > 500:
@@ -375,7 +396,7 @@ def _publish(call, test_id):
     return link, False
 
 
-def _auto_publish(call, test_id):
+def _auto_publish(call, test_id, more=()):
     """The review window ended: publish the test post unless it was skipped or published. Never raises."""
     try:
         row = _row(test_id)
@@ -384,7 +405,7 @@ def _auto_publish(call, test_id):
         with _publish_lock:
             if test_id in _skipped:
                 return
-            link, already = _publish(call, test_id)
+            link, already = _publish(call, test_id, more)
         if already:
             return
         _mark(test_id, published=link)
@@ -396,7 +417,7 @@ def _auto_publish(call, test_id):
         log.warning("Telegram channel: could not publish post %s by itself: %s", test_id, e)
 
 
-_REVIEW_DATA = re.compile(r"^(pub|skip):(\d{1,12})$")
+_REVIEW_DATA = re.compile(r"^(pub|skip):(\d{1,12})((?:,\d{1,12}){0,2})$")
 _skipped = set()
 
 
@@ -408,6 +429,7 @@ def handle_review(call, owner, query):
     if not found:
         return False
     action, test_id = found.group(1), int(found.group(2))
+    more = [int(i) for i in found.group(3).split(",") if i]
     msg = query.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
 
@@ -438,7 +460,7 @@ def handle_review(call, owner, query):
             return True
         _skipped.discard(test_id)
         try:
-            link, _ = _publish(call, test_id)
+            link, _ = _publish(call, test_id, more)
         except Exception as e:  # noqa: BLE001 — the owner sees why and can tap again
             log.warning("Telegram channel: could not publish post %s: %s", test_id, e)
             answer(f"Could not publish: {e}", alert=True)

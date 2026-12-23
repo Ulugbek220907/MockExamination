@@ -762,6 +762,20 @@ def review(db, files, store, submission_id):
             _running.discard(submission_id)
 
 
+def check_marking(store, audio, mime):
+    """Admin: does the AI examiner work right now? Sends one recording through both steps (listening, then rating) and
+    keeps nothing. Returns what it heard and the cost, or raises the error a student's review would show."""
+    test = next((t for t in (store.get_test(s["id"]) for s in store.list_tests() if s["module"] == "speaking") if t), None)
+    if not test:
+        raise ReviewError("There is no Speaking test to check with.", 503)
+    answer = collect_answers(test, [])[0]
+    answer["recorded"] = True
+    answer.update(analyse_answer(answer["_part"], answer["_q"], {"mime": mime}, audio))
+    data, meta = mark_test(test, [answer], overall_stats([answer]))
+    return {"ok": True, "transcript": answer["transcript"], "band": shape_assessment(data, [answer])["overallBand"],
+            "model": meta["model"], "cost": round(float(answer["notes"].get("_cost") or 0) + meta.get("cost", 0.0), 6)}
+
+
 def start_review(db, files, store, sub):
     """Queue the review of a finished AI-examiner test (once at a time per test)."""
     state = dict(sub.get("ai_review") or {})
