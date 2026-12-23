@@ -10,7 +10,7 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
     the one after the last reel found, so a reel that drops out of the feed is not uploaded again. If the feed cannot
     be read, nothing is uploaded that time;
   - it uploads the first reel not uploaded yet (a resumable upload of the file from public/), with a title and a
-    description made from the Instagram caption (no emoji, the link written out, #Shorts);
+    description made from the Instagram caption (no emoji, no link, #Shorts);
   - after three failures in a day it stops for that day and logs an error (which reaches the owner on Telegram).
 
 Google keeps videos from an API project it has not audited private; they become public once the audit passes (or by
@@ -51,7 +51,6 @@ SHORTS_FEED_URL = "https://www.youtube.com/feeds/videos.xml?playlist_id=UUSH{}" 
 CHANNEL_ID = "UC_XG3xQCR3m7AG-sFHhpcqg"   # @Testdayuz
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
-LINK = "https://testday.uz/?src=yt"
 
 _lock = threading.Lock()
 _failures = {}
@@ -132,19 +131,16 @@ def title(item):
 
 
 def description(item):
-    """The caption without emoji, with the site written out as a link and #Shorts added to the hashtags."""
-    lines = [_clean(ln) for ln in item["caption"].splitlines()[1:]]
+    """The caption without emoji, with #Shorts added to the hashtags. No web address: YouTube does not make links in a
+    Short's description work and marks them in red, so the site is only named."""
     out = []
-    for ln in lines:
-        ln = re.sub(r"\s*\(havola profilda\)", "", ln)
-        ln = re.sub(r"(?<![/\w.])testday\.uz(?![/\w])", LINK, ln)
-        if ln.startswith("#"):
-            ln = ln + " #shorts" if "#shorts" not in ln.lower() else ln
+    for ln in item["caption"].splitlines()[1:]:
+        ln = re.sub(r"\s*\(havola profilda\)", "", _clean(ln))
+        ln = re.sub(r"(?:https?://)?(?:www\.)?testday\.uz(?:/\S*)?", "TestDay", ln)
+        if ln.startswith("#") and "#shorts" not in ln.lower():
+            ln += " #shorts"
         out.append(ln)
-    text = "\n".join(out).strip()
-    if LINK not in text:
-        text = f"{text}\n\nBepul IELTS testlari: {LINK}".strip()
-    text = text.replace("<", "").replace(">", "")
+    text = "\n".join(out).strip().replace("<", "").replace(">", "")
     return f"{title(item)}\n\n{text}"[:4900]
 
 

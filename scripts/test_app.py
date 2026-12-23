@@ -5261,13 +5261,15 @@ class YouTubeShortsTests(AccountApiBase):
         self.assertEqual(youtube_shorts.title(item), "Task 1 da band 5 dan oshmayaptimi?")
         d = youtube_shorts.description(item)
         self.assertTrue(d.startswith("Task 1 da band 5 dan oshmayaptimi?\n\n3 qadam:"))
-        self.assertIn("Bepul test \u2014 https://testday.uz/?src=yt", d)
+        self.assertIn("Bepul test \u2014 TestDay\n", d)
         self.assertIn("#ielts #ieltswriting #shorts", d)
         self.assertNotIn("havola profilda", d)
         self.assertNotIn("\u270F", d)
         for real in instagram_reels.queue():
             self.assertTrue(0 < len(youtube_shorts.title(real)) <= 100)
-            self.assertIn("https://testday.uz/?src=yt", youtube_shorts.description(real))
+            text = youtube_shorts.description(real)
+            self.assertIn("TestDay", text)
+            self.assertNotRegex(text, r"(?i)https?:|www\.|\w\.uz")      # YouTube marks links in Shorts in red
 
     def test_one_a_day_in_order_never_twice(self):
         queue = instagram_reels.queue()
