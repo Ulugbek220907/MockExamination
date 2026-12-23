@@ -47,6 +47,7 @@ TASHKENT = instagram_reels.TASHKENT
 WINDOW_MINUTES = 180
 MAX_FAILURES = 3
 FEED_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
+SHORTS_FEED_URL = "https://www.youtube.com/feeds/videos.xml?playlist_id=UUSH{}"   # the channel id without its "UC"
 CHANNEL_ID = "UC_XG3xQCR3m7AG-sFHhpcqg"   # @Testdayuz
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
@@ -224,8 +225,23 @@ def channel_id():
 
 
 def feed():
-    """{title: {"id", "at"}} of the channel's latest public videos. Raises YouTubeError."""
-    _, _, raw = _request(urllib.request.Request(FEED_URL.format(channel_id()), headers={"User-Agent": "TestDay/1.0"}), 20)
+    """{title: {"id", "at"}} of the channel's latest public videos. Raises YouTubeError.
+    The channel's feed is sometimes down (503) while the feed of its Shorts works, so that one is the second try; when
+    it is empty that is an error too, or every reel would look new."""
+    try:
+        return _read_feed(FEED_URL.format(channel_id()))
+    except YouTubeError as e:
+        try:
+            videos = _read_feed(SHORTS_FEED_URL.format(channel_id()[2:]))
+        except YouTubeError:
+            videos = {}
+        if not videos:
+            raise e
+        return videos
+
+
+def _read_feed(url):
+    _, _, raw = _request(urllib.request.Request(url, headers={"User-Agent": "TestDay/1.0"}), 20)
     ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
     try:
         root = ET.fromstring(raw)

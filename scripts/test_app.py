@@ -5305,6 +5305,19 @@ class YouTubeShortsTests(AccountApiBase):
             self.assertIsNone(youtube_shorts.run_due(self.db, self.at(22, 18, 5)))
         self.assertEqual(youtube_shorts._last["error"], "feed down")
 
+    def test_the_shorts_feed_stands_in_when_the_channel_feed_is_down(self):
+        self.entries = [("vid3", youtube_shorts.title(instagram_reels.queue()[2]), "2026-12-21T13:05:00+00:00")]
+        def google(req, timeout=60):
+            if "channel_id=" in req.full_url:
+                raise youtube_shorts.YouTubeError("503: down")
+            self.assertIn("playlist_id=UUSH" + youtube_shorts.channel_id()[2:], req.full_url)
+            return self.google(req, timeout)
+        with mock.patch.object(youtube_shorts, "_request", google):
+            self.assertTrue(youtube_shorts.plan(self.at(22, 20))["reels"][2]["uploaded"])
+            self.entries = []                 # nothing there: not "every reel is new"
+            with self.assertRaisesRegex(youtube_shorts.YouTubeError, "503: down"):
+                youtube_shorts.feed()
+
     def test_no_short_on_long_video_days(self):
         with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": ""}):
             self.assertEqual(youtube_shorts.long_days(), set())           # default: a Short every day
@@ -5321,7 +5334,7 @@ class YouTubeShortsTests(AccountApiBase):
         for minute in (0, 10, 20, 30):
             self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 18, minute)))
         self.assertEqual(youtube_shorts._failures[datetime.date(2026, 12, 20)], 3)
-        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.requests), 6)      # three tries, two feeds each
         r = self.admin("/api/admin/youtube/shorts", {"upload_now": True})
         self.assertEqual(r.code, 502)
         self.assertIn("quota", json.loads(r.body)["error"])
