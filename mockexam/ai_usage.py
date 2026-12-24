@@ -283,7 +283,7 @@ def summary(db, days=30, at=None):
                          columns=["user_id", blob, "created_at"])
 
     def stored():
-        # Recordings kept now (finished tests' recordings are deleted after SPEAKING_KEEP_DAYS): the free database plan
+        # Recordings kept now (finished tests' recordings are deleted after SPEAKING_KEEP_HOURS): the free database plan
         # holds 1 GB of files, so this is the number that says when to move to a paid plan.
         try:
             recs = db.select("recordings", {"created_at": ("gte", since)}, limit=50000, columns=["size"])

@@ -2251,8 +2251,8 @@ class SpeakingCleanupTests(unittest.TestCase):
         files = LocalFiles(os.path.join(tmp, "rec"))
         t = SPEAKING[0]
 
-        def make(status, days_old, check_status=None):
-            sub = db.insert("speaking_submissions", {"user_id": "u1", "test_id": t["id"], "status": status,
+        def make(status, days_old, check_status=None, **more):
+            sub = db.insert("speaking_submissions", {"user_id": "u1", "test_id": t["id"], "status": status, **more,
                                                      "created_at": iso(now() - datetime.timedelta(days=days_old))})
             speaking.save_recording(db, files, dict(sub, status="recording"), t, "p1-1", FAKE_AUDIO, "audio/webm", 3)
             if check_status:
@@ -2260,15 +2260,21 @@ class SpeakingCleanupTests(unittest.TestCase):
                                      "submission_id": sub["id"], "status": check_status})
             return sub
 
-        abandoned, fresh, expired, marking = make("recording", 3), make("completed", 5), make("completed", 90), \
+        abandoned, fresh, expired, marking = make("recording", 3), make("completed", 0.9), make("completed", 1.1), \
             make("completed", 90, "in_progress")
-        self.assertEqual(speaking.cleanup(db, files), (1, 2))
+        marked = make("completed", 1.1, mode="ai", ai_review={"status": "done", "answers": [{"key": "p1-1"}]})
+        waiting = make("completed", 10, mode="ai", ai_review={"status": "error"})      # not marked yet: it still can be
+        given_up = make("completed", 31, mode="ai", ai_review={"status": "error"})
+        self.assertEqual(speaking.cleanup(db, files), (1, 4))
+        self.assertEqual([len(speaking.recordings_for(db, s["id"])) for s in (marked, waiting, given_up)], [0, 1, 0])
+        kept = {i["id"]: i for i in speaking.history_items(db, "u1")}[marked["id"]]
+        self.assertEqual((kept["answered"], kept["recordingsDeleted"]), (1, True))     # the result stays
         self.assertIsNone(speaking.get_submission(db, abandoned["id"]))
         self.assertEqual(len(speaking.recordings_for(db, fresh["id"])), 1)
         self.assertEqual(len(speaking.recordings_for(db, expired["id"])), 0)
         self.assertTrue(speaking.get_submission(db, expired["id"])["recordings_deleted_at"])
         self.assertEqual(len(speaking.recordings_for(db, marking["id"])), 1)
-        self.assertEqual(sum(len(f) for _, _, f in os.walk(os.path.join(tmp, "rec"))), 2)
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(os.path.join(tmp, "rec"))), 3)
 
 
 class EmailCodeAuthTests(unittest.TestCase):

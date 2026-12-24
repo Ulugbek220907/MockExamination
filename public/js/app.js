@@ -722,7 +722,7 @@
       const band = i.bandScore !== null && i.bandScore !== undefined ? `<strong>${t("Band {band}", { band: IeltsScoring.formatBand(i.bandScore) })}</strong> `
         : i.aiBand !== null && i.aiBand !== undefined ? `<strong>${t("Band {band}", { band: IeltsScoring.formatBand(i.aiBand) })}</strong> <span class="muted-text">${t("(AI examiner)")}</span> ` : "";
       const status = i.checkStatus && i.checkStatus !== "completed" ? `<span class="muted-text">${t("Examiner marking")}</span> ` : "";
-      return `${band}${status}<a href="#/speaking/${Number(i.id)}">${Number(i.answered) === 1 ? t("Listen (1 answer)") : t("Listen ({n} answers)", { n: i.answered })}</a>`;
+      return `${band}${status}<a href="#/speaking/${Number(i.id)}">${i.recordingsDeleted ? t("See the result") : Number(i.answered) === 1 ? t("Listen (1 answer)") : t("Listen ({n} answers)", { n: i.answered })}</a>`;
     }
 
     /* Practice by question type ------------------------------------------ */
@@ -1213,7 +1213,7 @@
     renderLegal(page) {
       const name = esc(this.config.siteName);
       const contact = this.contactHTML();
-      const days = Number(this.config.speakingKeepDays) || 60;
+      const hours = Number(this.config.speakingKeepHours) || 24;
       const p = this.prices || {};
       const plans = this.plans || {};
       const caps = this.aiCaps || { speaking: 30, writing: 30, free: { speaking: 1, writing: 1 } };
@@ -1247,7 +1247,7 @@
           ${section("terms.payment", { methods: esc(local) }, !local ? "terms.payment" : cards ? "terms.payment.both" : "terms.payment.local")}
           ${section("terms.refunds")}
           ${section("terms.use", {}, v("terms.use"))}
-          ${section("terms.work", { days }, v("terms.work"))}
+          ${section("terms.work", { hours }, v("terms.work"))}
           ${section("terms.availability", {}, v("terms.availability"))}
           ${section("terms.liability", {}, commerce ? "terms.liability" : "terms.liability.free")}
           ${section("terms.law")}`],
@@ -1257,7 +1257,7 @@
           <ul>
             <li>${t("about.privacy.1")}</li>
             <li>${t(v("about.privacy.2"))}</li>
-            <li>${t(v("about.privacy.3"), { days })}</li>
+            <li>${t(v("about.privacy.3"), { hours })}</li>
             ${commerce ? `<li>${t("about.privacy.4")}</li>` : ""}
             ${this.commerce() ? `<li>${t("about.privacy.5", { partners })}</li>` : ""}
             ${this.config.aiMarking ? `<li>${t("about.privacy.ai")}</li>` : ""}
@@ -1268,7 +1268,7 @@
             <li>${t("privacy.cookies")}</li>
           </ul>
           <h2>${t("privacy.where.h")}</h2><p>${t(v("privacy.where"), { payments: this.commerce() ? t("privacy.payments", { partners: payNote }) : "" })}</p>
-          <h2>${t("privacy.keep.h")}</h2><p>${t(v("privacy.keep"), { days })}</p>
+          <h2>${t("privacy.keep.h")}</h2><p>${t(v("privacy.keep"), { hours })}</p>
           <h2>${t("privacy.rights.h")}</h2><p>${t(v("privacy.rights"), { contact })}</p>
           <p>${t("privacy.children", { name })}</p>`],
         refunds: [t("Refund policy"), `

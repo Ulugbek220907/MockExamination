@@ -136,7 +136,7 @@ match (docs/PAYMENTS_CHECKLIST.md, section 7).
 
 - Admin → AI shows an average above $0.08 per Speaking test or $0.01 per Writing script: check which model is in use
   (the Render log line at start-up names them) and whether the fallback is used often.
-- "Speaking recordings stored now" near 800 MB: move Supabase to Pro, or lower `SPEAKING_KEEP_DAYS`.
+- "Speaking recordings stored now" near 800 MB: move Supabase to Pro, or lower `SPEAKING_KEEP_HOURS`.
 - The dollar above 14 000 so'm: raise the so'm prices.
 - Many "busy" refusals for free accounts: raise `AI_FREE_WRITING_PER_DAY` / `AI_FREE_SPEAKING_PER_DAY` if the budget allows.
 

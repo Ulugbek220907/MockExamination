@@ -8,7 +8,9 @@ examiner (and the site admin) can then play the recordings too.
 
 Audio goes to private file storage (files.py); the `recordings` table keeps
 who owns each file and which question it answers. Recordings are deleted
-KEEP_DAYS after the test unless an examiner is still marking them.
+KEEP_HOURS after the test. Only a test that is still waiting for its marks
+keeps them longer: until the AI examiner has marked it (KEEP_DAYS at most), or
+while a human examiner has it. The results and transcripts stay.
 """
 
 import datetime
@@ -48,8 +50,9 @@ def _int_env(name, default):
 
 STARTS_PER_DAY = _int_env("SPEAKING_TESTS_PER_DAY", 8)
 UPLOAD_BYTES_PER_DAY = _int_env("SPEAKING_UPLOAD_MB_PER_DAY", 80) * 1024 * 1024
-KEEP_DAYS = _int_env("SPEAKING_KEEP_DAYS", 30)
-ABANDONED_HOURS = 48
+KEEP_HOURS = _int_env("SPEAKING_KEEP_HOURS", 24)
+KEEP_DAYS = _int_env("SPEAKING_KEEP_DAYS", 30)   # the longest an unmarked test's recordings wait
+ABANDONED_HOURS = 24
 
 
 class SpeakingError(Exception):
@@ -172,6 +175,12 @@ def public_recording(row):
             "mime": row["mime"]}
 
 
+def _marked_answers(sub):
+    """How many answers the AI examiner heard: still known when the recordings are gone."""
+    review = sub.get("ai_review")
+    return len(review.get("answers") or []) if isinstance(review, dict) else 0
+
+
 def submission_view(db, store, sub):
     """The test's questions with the candidate's recordings, for the results and check pages."""
     test = store.get_test(sub["test_id"]) or {"parts": []}
@@ -195,8 +204,8 @@ def submission_view(db, store, sub):
         "candidateName": sub.get("candidate_name"), "mode": sub.get("mode"), "status": sub["status"],
         "createdAt": sub.get("created_at"), "completedAt": sub.get("completed_at"),
         "timeSpentSeconds": sub.get("time_spent_seconds"), "notes": sub.get("notes") or "",
-        "answered": len(recs), "totalQuestions": total,
-        "recordingsDeleted": bool(sub.get("recordings_deleted_at")), "keepDays": KEEP_DAYS,
+        "answered": len(recs) or _marked_answers(sub), "totalQuestions": total,
+        "recordingsDeleted": bool(sub.get("recordings_deleted_at")), "keepHours": KEEP_HOURS,
         "parts": parts,
     }
 
@@ -255,7 +264,8 @@ def history_items(db, user_id, limit=20, counts=True):
         ai_band = review.get("overallBand") if review.get("status") == "done" else None
         items.append({
             "module": "speaking", "id": s["id"], "testId": s["test_id"], "createdAt": s["created_at"],
-            "timeSpentSeconds": s.get("time_spent_seconds"), "mode": s.get("mode"), "answered": answered.get(s["id"], 0),
+            "timeSpentSeconds": s.get("time_spent_seconds"), "mode": s.get("mode"), "answered": answered.get(s["id"], 0) or _marked_answers(s),
+            "recordingsDeleted": bool(s.get("recordings_deleted_at")),
             "bandScore": float(c["overall_band"]) if c and c.get("overall_band") is not None else None,
             "checkId": c["id"] if c else None, "checkStatus": c["status"] if c else None,
             "aiBand": float(ai_band) if ai_band is not None else None,
@@ -278,8 +288,8 @@ def _delete_recordings(db, files, submission_id):
 def cleanup(db, files, at=None):
     """
     Delete abandoned tests (never finished, older than ABANDONED_HOURS) and the
-    recordings of finished tests older than KEEP_DAYS, unless an examiner is
-    still marking them. Returns (abandoned tests removed, recordings deleted).
+    recordings of finished tests older than KEEP_HOURS, unless the test still
+    waits for its marks (see the top of this file). Returns (abandoned tests removed, recordings deleted).
     """
     at = at or now()
     abandoned = removed = 0
@@ -288,16 +298,20 @@ def cleanup(db, files, at=None):
         removed += _delete_recordings(db, files, sub["id"])
         db.delete("speaking_submissions", {"id": sub["id"], "status": "recording"})
         abandoned += 1
-    expired = iso(at - datetime.timedelta(days=KEEP_DAYS))
+    expired = iso(at - datetime.timedelta(hours=KEEP_HOURS))
+    longest = at - datetime.timedelta(days=KEEP_DAYS)
     for sub in db.select("speaking_submissions", {"status": "completed", "created_at": ("lt", expired),
-                                                  "recordings_deleted_at": None}, limit=200):
+                                                  "recordings_deleted_at": None}, limit=1000):
+        review = sub.get("ai_review") if isinstance(sub.get("ai_review"), dict) else {}
+        if sub.get("mode") == "ai" and review.get("status") != "done" and parse_time(sub["created_at"]) > longest:
+            continue    # the AI examiner could not mark it yet: without the recordings it never could
         busy = db.select("checks", {"kind": "speaking", "submission_id": sub["id"],
                                     "status": ("in", ["waiting", "in_progress"])}, limit=1)
         if busy:
             continue
         done = [c for c in db.select("checks", {"kind": "speaking", "submission_id": sub["id"], "status": "completed"}, limit=5)]
-        # A marked test keeps its recordings for KEEP_DAYS after the marks arrived.
-        if any(parse_time(c.get("completed_at")) and parse_time(c["completed_at"]) > at - datetime.timedelta(days=KEEP_DAYS)
+        # After an examiner's marks the recordings stay KEEP_HOURS, to listen to with the feedback.
+        if any(parse_time(c.get("completed_at")) and parse_time(c["completed_at"]) > at - datetime.timedelta(hours=KEEP_HOURS)
                for c in done):
             continue
         removed += _delete_recordings(db, files, sub["id"])
