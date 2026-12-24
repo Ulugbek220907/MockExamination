@@ -406,7 +406,7 @@ class ConfigHandler(BaseHandler):
             "auth": {"email": True, "dev": AUTH.name == "dev", "googleClientId": google.client_id or None,
                      "google": google.enabled or await in_thread(AUTH.google_enabled)},
             "turnstileSiteKey": guard.turnstile_site_key() if guard.turnstile_on() else None,
-            "speakingKeepDays": speaking.KEEP_DAYS,
+            "speakingKeepHours": speaking.KEEP_HOURS,
             "commerce": accounts.commerce_enabled(),
             "checks": accounts.checks_enabled(),
         })
@@ -1051,7 +1051,7 @@ def make_app():
 
 
 async def clean_up_recordings():
-    """Deletes old Speaking recordings (see speaking.cleanup); runs a few times a day."""
+    """Deletes old Speaking recordings (see speaking.cleanup); runs every hour."""
     try:
         abandoned, removed = await in_thread(speaking.cleanup, STORE.db, STORE.files)
         if abandoned or removed:
@@ -1178,7 +1178,7 @@ def main():
         threading.Thread(target=lambda: log.info("New tests: %s", content_sync.start(STORE, only_new=True)["message"]),
                          name="publish-new-tests", daemon=True).start()
     loop.call_later(60, clean_up_recordings)
-    tornado.ioloop.PeriodicCallback(clean_up_recordings, 6 * 3600 * 1000).start()
+    tornado.ioloop.PeriodicCallback(clean_up_recordings, 3600 * 1000).start()
     loop.call_later(120, send_plan_reminders)
     # Point the Telegram bots at this server (safe to repeat; does nothing without their tokens).
     speaking_ai.RESULT_HOOKS.append(telegram_bot.speaking_result_ready)

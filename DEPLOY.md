@@ -168,7 +168,7 @@ Students choose an examiner on the results page of any Writing or Speaking test.
 
 - Answers are recorded in the browser (Opus, about 32 kbit/s) and uploaded one by one while the test goes on. A full test is about 2 MB.
 - They are stored in the private Supabase Storage bucket `speaking` (created by `supabase/schema.sql`). Like the tables, only requests with the server secret can read or write it. The free Supabase plan includes 1 GB of file storage, which holds roughly 400 full tests at a time.
-- Recordings are deleted automatically after `SPEAKING_KEEP_DAYS` (default 60) days, but never while an examiner is still marking them. Unfinished tests are removed after 48 hours.
+- Recordings are deleted automatically `SPEAKING_KEEP_HOURS` (default 24) hours after the test; the results and transcripts stay. A test the AI examiner could not mark keeps its recordings until it is marked, `SPEAKING_KEEP_DAYS` (default 30) days at most, and nothing is deleted while a human examiner is marking it. Unfinished tests are removed after 24 hours.
 - Limits against abuse: `SPEAKING_TESTS_PER_DAY` (default 8) tests per student per day, and `SPEAKING_UPLOAD_MB_PER_DAY` (default 80) MB of audio per student per day. Each answer is at most 4 MB.
 - Browsers only allow the microphone on `https://` sites (and `localhost`). Render provides HTTPS automatically.
 

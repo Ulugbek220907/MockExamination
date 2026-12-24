@@ -919,13 +919,14 @@
 
   function submissionHTML(sub, opts = {}) {
     if (!sub || !sub.parts) return "";
-    if (sub.recordingsDeleted) {
-      return `<div class="notice notice-info"><strong>${window.t("The recordings have been deleted.")}</strong>
-        <span>${window.t("Speaking recordings are kept for {days} days.", { days: sub.keepDays })}</span></div>`;
-    }
-    return sub.parts.map((p) => `
+    const gone = sub.recordingsDeleted;
+    const notice = gone ? `<div class="notice notice-info"><strong>${window.t("The recordings have been deleted.")}</strong>
+        <span>${window.t("Speaking recordings are kept for {hours} hours.", { hours: sub.keepHours })}</span></div>` : "";
+    if (gone && !opts.ai) return notice;    // with the AI examiner's marks, the transcripts are still here to read
+    const answered = (q) => (gone ? opts.ai[q.key] : q.recording);
+    return notice + sub.parts.map((p) => `
       <details class="fold speak-fold" ${opts.open ? "open" : ""}>
-        <summary>Part ${p.partNumber}: ${esc(p.title)} · ${p.questions.filter((q) => q.recording).length} of ${p.questions.length} answered</summary>
+        <summary>Part ${p.partNumber}: ${esc(p.title)} · ${p.questions.filter(answered).length} of ${p.questions.length} answered</summary>
         <div class="speak-answers">
           ${p.cueCard ? `<div class="cue-card small">${`<p class="cue-topic">${esc(p.cueCard.topic)}</p><p>You should say:</p>
             <ul>${p.cueCard.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p>${esc(p.cueCard.explain || "")}</p>`}</div>
@@ -933,7 +934,7 @@
           <ol class="speak-answer-list">
             ${p.questions.map((q) => `
               <li><p class="speak-answer-q">${q.type === "long_turn" ? "<strong>Long turn</strong> (up to 2 minutes)" : esc(q.text)}</p>
-                ${recordingHTML(q.recording)}
+                ${gone && answered(q) ? "" : recordingHTML(q.recording)}
                 ${opts.ai && opts.ai[q.key] && window.AiExaminer ? AiExaminer.answerExtrasHTML(opts.ai[q.key]) : ""}</li>`).join("")}
           </ol>
         </div>
@@ -1022,9 +1023,9 @@
         <div id="ai-review"></div>
         ${offer}
         ${window.app ? window.app.nextStopHTML("speaking", sub.testId, null) : ""}
-        <h2 class="section-title">${tr("Listen to your answers")}</h2>
-        <p class="muted-text section-sub">${check ? tr("Only you and your examiner can play these recordings. They are kept for {days} days.", { days: sub.keepDays })
-          : tr("Only you can play these recordings. They are kept for {days} days.", { days: sub.keepDays })}</p>
+        <h2 class="section-title">${sub.recordingsDeleted ? tr("Your answers") : tr("Listen to your answers")}</h2>
+        ${sub.recordingsDeleted ? "" : `<p class="muted-text section-sub">${check ? tr("Only you and your examiner can play these recordings. They are kept for {hours} hours.", { hours: sub.keepHours })
+          : tr("Only you can play these recordings. They are kept for {hours} hours.", { hours: sub.keepHours })}</p>`}
         ${submissionHTML(sub, { open: true, ai: aiAnswers })}
         ${review && review.status === "done" ? "" : selfCheckHTML()}
       </section>`;
