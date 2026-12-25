@@ -1,0 +1,46 @@
+# Reel ideas: what students struggle with, and how much demand each problem has
+
+One reel a day goes to Instagram and YouTube Shorts. The idea is chosen from this list, not invented. Views were read on
+25 December 2026 (YouTube search results; the official Instagram Graph API, `business_discovery`).
+
+## How an idea is chosen
+
+1. **Collect.** Search YouTube in Uzbek and English for the pain ("vaqtim yetmayapti", "stuck at 6.5"), read the comments,
+   and read the latest 50 posts of IELTS accounts in Uzbekistan with `view_count`.
+2. **Compare fairly.** Divide a video's views by that account's median ("times usual"). 20 times usual on a small account
+   says more about the idea than a big number on a big account.
+3. **Require proof.** An idea needs two independent videos that did well, one of them for an Uzbek audience.
+4. **Fit.** TestDay must really solve it, with a screen that exists today. No screen, no reel.
+5. **Check ourselves.** If we already made it and it failed, change the format before trying again.
+6. **After 48 hours** write our own views, skip rate and watch time next to the idea, and re-order the list.
+
+Refresh the numbers once a week.
+
+## What the strongest videos have in common
+
+- They give a **ready sentence to say in the exam**, not only the mistake. That is why people save and send them.
+- The first sentence names the pain and the promise together: "Savolni tushunmasangiz, jim turmang. O'rniga nima deysiz?"
+- 18 to 32 seconds in four of the five we watched (one ran a minute), with numbered steps. Drawn characters work: two of the videos above 120,000 views use them.
+
+## The list, best first
+
+| # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
+|---|---|---|---|---|
+| 1 | Every answer starts with "I think"; answers sound basic | [232,698 (39x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [154,027 (26x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [127,429 (21x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | not made |
+| 2 | Part 2: nothing left to say before two minutes | [174,513 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,728 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | not in this format |
+| 3 | Practising Writing with AI: is my essay any good? | [469,845 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 971 |
+| 4 | The computer test is unfamiliar | [181,582 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w) | The whole site is the computer test | not in this format |
+| 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,835 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | not made |
+| 6 | The examiner's question was not understood | [192,836 (39x)](https://www.instagram.com/reel/DfUpjzKIuyk/); second proof still needed | "Repeat the question" in the Speaking test | reel 22 Dec: 378; same idea, weak format |
+| 7 | Reading gap-fill: where is the word? | [134,688 (14x)](https://www.instagram.com/reel/Df1_yl2qZfS/); second proof still needed | Answer explained with its place in the text | not made |
+| 8 | No time left for passage 3 | [134,000 Short](https://www.youtube.com/shorts/td_jGlS3mQ4), [752,000 (English Short)](https://www.youtube.com/shorts/RJMxiQZUa-M) | Timer and the review of time | reel 21 Dec: 464; same idea, weak format |
+| 9 | Writing introduction: the first sentence | [65,274 (13x)](https://www.instagram.com/reel/DfFUcFlIy4K/); second proof still needed | AI marks Task Response | not made |
+| 10 | Pauses and "eee" | [32,509 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21, 26 Dec |
+
+## Format rules
+
+- White background, the drawn characters, real TestDay screens. No classroom or office.
+- It teaches one thing a student can use the same day, and shows the TestDay feature that measures it.
+- The hook follows this order: the point at once, the viewer's guess proved wrong, the situation, what it costs, the answer.
+- No slow or repeated beats in the middle. Reel 21 lost the counting scene ("bir... ikki...") for this reason.
+- Something new on screen at least every two seconds, and a new question or turn around the 8th and the 16th second.
