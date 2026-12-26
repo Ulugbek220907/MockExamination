@@ -26,7 +26,7 @@ Refresh the numbers once a week.
 
 | # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
 |---|---|---|---|---|
-| 1 | Every answer starts with "I think"; answers sound basic | [232,698 (39x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [154,027 (26x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [127,429 (21x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | not made |
+| 1 | Every answer starts with "I think"; answers sound basic | [232,698 (39x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [154,027 (26x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [127,429 (21x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec |
 | 2 | Part 2: nothing left to say before two minutes | [174,513 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,728 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | not in this format |
 | 3 | Practising Writing with AI: is my essay any good? | [469,845 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 979 views, skip 71%, watched 4.5 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,582 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w) | The whole site is the computer test | not in this format |
@@ -35,7 +35,7 @@ Refresh the numbers once a week.
 | 7 | Reading gap-fill: where is the word? | [134,688 (14x)](https://www.instagram.com/reel/Df1_yl2qZfS/); second proof still needed | Answer explained with its place in the text | not made |
 | 8 | No time left for passage 3 | [134,000 Short](https://www.youtube.com/shorts/td_jGlS3mQ4), [752,000 (English Short)](https://www.youtube.com/shorts/RJMxiQZUa-M) | Timer and the review of time | reel 21 Dec: 474 views, skip 56%, watched 9.7 s, 3 saves; same idea, weak format |
 | 9 | Writing introduction: the first sentence | [65,274 (13x)](https://www.instagram.com/reel/DfFUcFlIy4K/); second proof still needed | AI marks Task Response | not made |
-| 10 | Pauses and "eee" | [32,509 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21, 26 Dec |
+| 10 | Pauses and "eee" | [32,509 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21: made, held back by the owner |
 
 ## Format rules
 
