@@ -28,12 +28,12 @@ Refresh the numbers once a week.
 |---|---|---|---|---|
 | 1 | Every answer starts with "I think"; answers sound basic | [232,698 (39x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [154,027 (26x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [127,429 (21x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | not made |
 | 2 | Part 2: nothing left to say before two minutes | [174,513 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,728 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | not in this format |
-| 3 | Practising Writing with AI: is my essay any good? | [469,845 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 971 |
+| 3 | Practising Writing with AI: is my essay any good? | [469,845 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 979 views, skip 71%, watched 4.5 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,582 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w) | The whole site is the computer test | not in this format |
 | 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,835 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | not made |
-| 6 | The examiner's question was not understood | [192,836 (39x)](https://www.instagram.com/reel/DfUpjzKIuyk/); second proof still needed | "Repeat the question" in the Speaking test | reel 22 Dec: 378; same idea, weak format |
+| 6 | The examiner's question was not understood | [192,836 (39x)](https://www.instagram.com/reel/DfUpjzKIuyk/); second proof still needed | "Repeat the question" in the Speaking test | reel 22 Dec: 386 views, skip 57%, watched 9.9 s, 1 save; same idea, weak format |
 | 7 | Reading gap-fill: where is the word? | [134,688 (14x)](https://www.instagram.com/reel/Df1_yl2qZfS/); second proof still needed | Answer explained with its place in the text | not made |
-| 8 | No time left for passage 3 | [134,000 Short](https://www.youtube.com/shorts/td_jGlS3mQ4), [752,000 (English Short)](https://www.youtube.com/shorts/RJMxiQZUa-M) | Timer and the review of time | reel 21 Dec: 464; same idea, weak format |
+| 8 | No time left for passage 3 | [134,000 Short](https://www.youtube.com/shorts/td_jGlS3mQ4), [752,000 (English Short)](https://www.youtube.com/shorts/RJMxiQZUa-M) | Timer and the review of time | reel 21 Dec: 474 views, skip 56%, watched 9.7 s, 3 saves; same idea, weak format |
 | 9 | Writing introduction: the first sentence | [65,274 (13x)](https://www.instagram.com/reel/DfFUcFlIy4K/); second proof still needed | AI marks Task Response | not made |
 | 10 | Pauses and "eee" | [32,509 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21, 26 Dec |
 
@@ -44,3 +44,10 @@ Refresh the numbers once a week.
 - The hook follows this order: the point at once, the viewer's guess proved wrong, the situation, what it costs, the answer.
 - No slow or repeated beats in the middle. Reel 21 lost the counting scene ("bir... ikki...") for this reason.
 - Something new on screen at least every two seconds, and a new question or turn around the 8th and the 16th second.
+
+## Our reels that are not on the list (Instagram, read 26 December)
+
+| Reel | Views | Skip | Watched | Saves |
+|---|---|---|---|---|
+| 20 Dec, Speaking with no partner | 1,990 | 71% | 4.9 s | 16 |
+| 23 Dec, a missed Listening answer | 493 | 48% | 11.8 s | 2 |
