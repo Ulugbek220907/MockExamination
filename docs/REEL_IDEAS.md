@@ -27,7 +27,7 @@ Refresh the numbers once a week.
 | # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
 |---|---|---|---|---|
 | 1 | Every answer starts with "I think"; answers sound basic | [232,698 (39x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [154,027 (26x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [127,429 (21x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec |
-| 2 | Part 2: nothing left to say before two minutes | [174,513 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,728 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | not in this format |
+| 2 | Part 2: nothing left to say before two minutes | [174,513 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,728 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec: the first one in 3D |
 | 3 | Practising Writing with AI: is my essay any good? | [469,845 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 979 views, skip 71%, watched 4.5 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,582 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w) | The whole site is the computer test | not in this format |
 | 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,835 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | not made |
@@ -39,7 +39,10 @@ Refresh the numbers once a week.
 
 ## Format rules
 
-- White background, the drawn characters, real TestDay screens. No classroom or office.
+- Dark navy background, never white: most people watch in bed with the light off (owner, 26 December).
+- The 3D characters, real TestDay screens. No classroom or office.
+- The camera never stops: push in, fly through, pull out. A new picture about every two seconds, one calm voice, and the
+  picture shows exactly what is being said.
 - It teaches one thing a student can use the same day, and shows the TestDay feature that measures it.
 - The hook follows this order: the point at once, the viewer's guess proved wrong, the situation, what it costs, the answer.
 - No slow or repeated beats in the middle. Reel 21 lost the counting scene ("bir... ikki...") for this reason.
