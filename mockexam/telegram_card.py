@@ -5,10 +5,11 @@ words in the exam's highlight yellow). Telegram fetches the picture from GET /ap
 
   label    the strip at the top right, e.g. "Reading · True / False / Not Given" (up to 60 characters)
   blocks   1 to 6 of {"type", "text"}; marked words go in [[double brackets]]:
-             passage   an exam text in a white panel, like the left side of the test screen
+             heading   a bold title, e.g. the title of a reading passage
+             passage   an exam text in a white panel, like the left side of the test screen (up to 700 characters)
              question  a numbered question line, e.g. "14  The company was founded in 1998."
              options   {"type": "options", "items": ["TRUE", "FALSE", "NOT GIVEN"]} answer boxes in one row
-             wrong     a red panel headed "Xato"      right   a green panel headed "To'g'ri"
+             wrong     a red panel headed "Wrong"     right   a green panel headed "Right"
              text      a plain line                   note    a small grey line
 
 The cards are kept in memory (CARDS_KEPT); Telegram copies the picture to its own servers when the post is sent.
@@ -28,6 +29,7 @@ LOGO = os.path.join(ROOT, "public", "img", "logo-192.png")
 CARDS_KEPT = 60
 MAX_BLOCKS = 6
 MAX_BLOCK_TEXT = 420
+MAX_PASSAGE_TEXT = 700
 MAX_TOTAL_TEXT = 1000
 MAX_HEIGHT = 1500
 
@@ -38,7 +40,7 @@ GROUND, PAPER, WHITE = (233, 232, 226), (244, 243, 239), (255, 255, 255)
 MUTED, RULE = (74, 86, 107), (199, 198, 190)
 MARK = (253, 230, 138)
 BAD, BAD_SOFT, OK, OK_SOFT = (176, 46, 37), (242, 221, 216), (26, 107, 58), (220, 233, 221)
-TYPES = ("passage", "question", "options", "wrong", "right", "text", "note")
+TYPES = ("heading", "passage", "question", "options", "wrong", "right", "text", "note")
 
 _cards = collections.OrderedDict()
 _lock = threading.Lock()
@@ -79,8 +81,9 @@ def check(card):
             total += sum(map(len, items))
             continue
         text = re.sub(r"[ \t]+", " ", str(b.get("text") or "")).strip()
-        if not text or len(text) > MAX_BLOCK_TEXT:
-            raise CardError(f"card.blocks[{i}].text needs 1 to {MAX_BLOCK_TEXT} characters.")
+        most = MAX_PASSAGE_TEXT if b["type"] == "passage" else MAX_BLOCK_TEXT
+        if not text or len(text) > most:
+            raise CardError(f"card.blocks[{i}].text needs 1 to {most} characters.")
         if text.count("[[") != text.count("]]"):
             raise CardError(f"card.blocks[{i}].text: every [[ needs a ]].")
         out.append({"type": b["type"], "text": text})
@@ -188,20 +191,22 @@ def _block(draw, b, y, paint):
             x += w + gap
         return 64
     if b["type"] == "passage":
-        f = _font(32)
-        h = _paragraph(draw, b["text"], f, PAD + 40, y + 30, inner - 72, 46, INK, False) + 60
+        f, lead = _font(38), 56         # larger than the rest: it is read on a phone, inside a chat bubble
+        h = _paragraph(draw, b["text"], f, PAD + 40, y + 30, inner - 72, lead, INK, False) + 60
         if paint:
             draw.rounded_rectangle((PAD, y, W - PAD, y + h), 8, fill=WHITE, outline=RULE, width=2)
             draw.rectangle((PAD, y + 8, PAD + 6, y + h - 8), fill=INK)
-            _paragraph(draw, b["text"], f, PAD + 40, y + 30, inner - 72, 46, INK)
+            _paragraph(draw, b["text"], f, PAD + 40, y + 30, inner - 72, lead, INK)
         return h
+    if b["type"] == "heading":
+        return _paragraph(draw, b["text"], _font(46, "Bold"), PAD, y, inner, 60, INK, paint)
     if b["type"] in ("wrong", "right"):
         f, head = _font(32), _font(24, "Bold")
         fg, bg = (BAD, BAD_SOFT) if b["type"] == "wrong" else (OK, OK_SOFT)
         h = 30 + 34 + _paragraph(draw, b["text"], f, PAD + 32, 0, inner - 64, 46, INK, False) + 26
         if paint:
             draw.rounded_rectangle((PAD, y, W - PAD, y + h), 8, fill=bg)
-            draw.text((PAD + 32, y + 24), "XATO" if b["type"] == "wrong" else "TO'G'RI", font=head, fill=fg)
+            draw.text((PAD + 32, y + 24), "WRONG" if b["type"] == "wrong" else "RIGHT", font=head, fill=fg)
             _paragraph(draw, b["text"], f, PAD + 32, y + 64, inner - 64, 46, INK)
         return h
     if b["type"] == "question":
@@ -240,7 +245,7 @@ def render(card):
         y += h + gap
     draw.line((PAD, height - foot, W - PAD, height - foot), fill=RULE, width=2)
     f = _font(26, "Medium")
-    draw.text((PAD, height - foot + 24), "Bepul IELTS testlari, ro'yxatdan o'tmasdan", font=f, fill=MUTED)
+    draw.text((PAD, height - foot + 24), "Free IELTS practice tests, no sign-up", font=f, fill=MUTED)
     site = "testday.uz"
     draw.text((W - PAD - draw.textlength(site, font=_font(28, "Bold")), height - foot + 22), site,
               font=_font(28, "Bold"), fill=INK)
