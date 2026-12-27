@@ -4174,7 +4174,8 @@ class TelegramTests(AccountApiBase):
         self.assertEqual(r.code, 200, r.body)
         poll = self.said("sendPoll")[-1]
         self.assertEqual(poll["chat_id"], "@testdayofficial")
-        self.assertEqual((poll["type"], poll["correct_option_id"], poll["is_anonymous"]), ("quiz", 2, True))
+        self.assertEqual((poll["type"], poll["correct_option_ids"], poll["is_anonymous"]), ("quiz", [2], True))
+        self.assertNotIn("media", poll)
         self.assertEqual([o["text"] for o in poll["options"]], ["True", "False", "Not Given"])
         self.assertEqual(poll["explanation"], quiz["explanation"])
         note = [p for p in self.said("sendMessage") if p["chat_id"] == 900][-1]["text"]
@@ -4194,6 +4195,24 @@ class TelegramTests(AccountApiBase):
         self.assertEqual(self.admin("/api/admin/telegram/post", {"poll": quiz, "button_text": "Go",
                                                                  "button_url": "https://www.testday.uz/"}).code, 400)
         self.assertEqual(len(self.calls), before)
+
+    def test_quiz_with_a_passage_picture(self):
+        quiz = {"question": "True, False or Not Given?\n\nThe library lends books to tourists.",
+                "options": ["True", "False", "Not Given"], "correct": 2, "explanation": "The text never mentions tourists."}
+        card = {"label": "Reading", "blocks": [{"type": "heading", "text": "The City Library"},
+                                               {"type": "passage", "text": "The library opened in 1901. " * 20}]}
+        r = self.admin("/api/admin/telegram/post", {"poll": quiz, "card": card, "check": True})
+        self.assertEqual(r.code, 200, r.body)
+        url = json.loads(r.body)["card_url"]
+        r = self.admin("/api/admin/telegram/post", {"poll": quiz, "card": card})
+        self.assertEqual(r.code, 200, r.body)
+        poll = self.said("sendPoll")[-1]                        # one post: the picture stands above the question
+        self.assertEqual(poll["media"], {"type": "photo", "media": url})
+        self.assertEqual(self.said("sendPhoto"), [])
+        self.assertTrue(self.fetch(url.split("testday.uz", 1)[1]).body.startswith(b"\x89PNG"))
+        long = {**card, "blocks": [{"type": "passage", "text": "x" * 701}]}
+        for bad in ({"card": long}, {"card": card, "text": "va matn"}, {"card": card, "photo_url": "https://a.uz/b.png"}):
+            self.assertEqual(self.admin("/api/admin/telegram/post", {"poll": quiz, **bad}).code, 400, bad)
 
     def test_card_post_and_formatting(self):
         card = {"label": "Reading · Not Given", "blocks": [

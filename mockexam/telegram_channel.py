@@ -8,7 +8,8 @@ The TestDay Telegram channel (@testdayuz), run by @testdayuzbot.
                looks then (edits included), into @testdayuz. Untouched, it goes out by itself after
                TELEGRAM_AUTO_PUBLISH_MINUTES (120; a deploy in between drops the timer). Posting straight to
                @testdayuz is refused unless TELEGRAM_REVIEW=off. The last POSTS_KEPT posts are kept in memory.
-  quizzes      {"poll": {"question", "options", "correct", "explanation"}} posts a Telegram quiz instead of a text.
+  quizzes      {"poll": {"question", "options", "correct", "explanation"}} posts a Telegram quiz instead of a text;
+               with "card" (or "photo_url") the picture, e.g. a reading passage, stands above the question in the same post.
   followed by  {"audio_url", "after"} send an audio file, then a plain text, right behind a photo or a text. The parts are one
                post for the review: one Publish button copies them all, in order.
   cards        {"card": {"label", "blocks"}} draws a picture (telegram_card) and posts the text as its caption.
@@ -194,7 +195,7 @@ def _check_poll(poll):
 
 def check_post(body):
     """The post the admin endpoint was sent, checked: {"text", "photo_url", "button", "poll", "channel"} or PostError.
-    A post is a text, a photo with a caption, or a quiz poll."""
+    A post is a text, a photo with a caption, or a quiz poll (with a picture or without)."""
     if not isinstance(body, dict):
         raise PostError("Send a JSON object.")
     poll = _check_poll(body["poll"]) if body.get("poll") else None
@@ -202,16 +203,16 @@ def check_post(body):
     photo = str(body.get("photo_url") or "").strip()
     card = None
     if body.get("card"):
-        if photo or poll:
-            raise PostError("A card is the post's picture: send it without photo_url or poll.")
+        if photo:
+            raise PostError("A card is the post's picture: send it without photo_url.")
         try:
             card = telegram_card.check(body["card"])
         except telegram_card.CardError as e:
             raise PostError(str(e)) from None
         if not telegram_card.available():
             raise PostError("Cards cannot be drawn on this server (Pillow is not installed).")
-    if poll and (text or photo):
-        raise PostError("A quiz poll is a post of its own: send it without text or photo_url.")
+    if poll and text:
+        raise PostError("A quiz poll is a post of its own: send it without text (the question is the text).")
     if not text and not poll:
         raise PostError("The post needs a text.")
     entities = []
@@ -277,7 +278,9 @@ def post(call, body, owner=None):
     if p["poll"]:
         q = p["poll"]
         poll = {**payload, "question": q["question"], "options": [{"text": o} for o in q["options"]],
-                "type": "quiz", "correct_option_id": q["correct"], "is_anonymous": True}
+                "type": "quiz", "correct_option_ids": [q["correct"]], "is_anonymous": True}
+        if p["photo_url"]:
+            poll["media"] = {"type": "photo", "media": p["photo_url"]}
         if q["explanation"]:
             poll["explanation"] = q["explanation"]
         sent = call("student", "sendPoll", poll)

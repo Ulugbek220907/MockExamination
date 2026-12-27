@@ -14,12 +14,16 @@ Two bots, both run by the website itself (Telegram sends updates to the site; no
 - **Posts.** `POST /api/admin/telegram/post` with the admin token puts a post into a channel: `{"text": "…"}`, with
   `"photo_url"` for a photo and caption (1024 characters at most), and `"button_text"` + `"button_url"` for one button
   (testday.uz or t.me links only). `{"poll": {"question", "options": [2–10], "correct": <index>, "explanation"}}` posts a
-  Telegram **quiz** instead (anonymous; the right answer and the explanation show after a tap). `{"check": true}` only
+  Telegram **quiz** instead (anonymous; the right answer and the explanation show after a tap); with `"card"` or `"photo_url"` the picture (a
+  reading passage, for example) stands above the question in the same post. `{"check": true}` only
   checks the post. `GET` on the same address says whether the bot
   may post, how many subscribers the channel has, and lists the posts since the last deploy (`posts`: channel, link,
   text, `poll`, `review`, `published`, `skipped`, `auto_publish_at`). The daily scheduled task writes the day's post and calls this.
   The owner wants plain text with the link written in it and no buttons; link to `https://testday.uz/?src=tg` so
   Admin → Growth counts the visits that came from Telegram.
+- **Language (the owner, 27 Dec 2026).** Posts and quizzes are in English, like the exam: students come to raise their
+  band, not to learn basic English. A quiz is a real exam task: the picture shows the passage, the poll asks the
+  question in the form of its type (True / False / Not Given, headings, multiple choice, gap fill). No Uzbek hook line.
 - **Review first.** A post goes to the test channel **@testdayofficial** first (the default; naming `@testdayuz` gets
   409). @testdaysupportbot then sends the owner the post's link with two buttons: **✅ Publish to @testdayuz** copies
   the test post into @testdayuz exactly as it looks at that moment (edits made in @testdayofficial included; Telegram
