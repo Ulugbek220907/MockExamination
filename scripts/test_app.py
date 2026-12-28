@@ -5305,6 +5305,9 @@ class YouTubeShortsTests(AccountApiBase):
         youtube_shorts._token.update(value=None, until=0)
         youtube_shorts._done.clear()
         youtube_shorts._skip.clear()
+        started = mock.patch.object(youtube_shorts, "_started", self.at(1, 0))
+        started.start()
+        self.addCleanup(started.stop)
         self.requests, self.broken, self.entries = [], None, []
         patcher = mock.patch.object(youtube_shorts, "_request", self.google)
         patcher.start()
@@ -5399,6 +5402,26 @@ class YouTubeShortsTests(AccountApiBase):
             self.entries = []                 # nothing there: not "every reel is new"
             with self.assertRaisesRegex(youtube_shorts.YouTubeError, "503: down"):
                 youtube_shorts.feed()
+
+    def test_the_sites_own_records_stand_in_for_a_feed_that_is_down_only_when_they_are_complete(self):
+        down = mock.patch.object(youtube_shorts, "feed", side_effect=youtube_shorts.YouTubeError("503: down"))
+        queue = [{"file": f"reels/{n}.mp4", "caption": f"Reel {n}"} for n in "abcd"]
+        queue[1]["youtube"] = {"id": "vidb", "day": "2026-12-20"}
+        with down, mock.patch.object(instagram_reels, "queue", lambda: queue), \
+             mock.patch.object(youtube_shorts, "upload", lambda item: {"id": "new", "link": "l", "privacy": "public"}):
+            state = youtube_shorts.plan(self.at(20, 19))              # the day of the record itself
+            self.assertEqual((state["uploadedToday"], state["next"]["n"], state["feedProblem"]), (True, 3, "503: down"))
+            self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 18, 30)))
+            self.assertEqual(youtube_shorts.run_due(self.db, self.at(21, 18, 5))["n"], 3)
+            self.assertIsNone(youtube_shorts.run_due(self.db, self.at(21, 18, 15)))
+            # A restart in the evening: today's upload may be forgotten, so nothing goes out.
+            youtube_shorts._done.clear()
+            with mock.patch.object(youtube_shorts, "_started", self.at(21, 18, 20)):
+                with self.assertRaisesRegex(youtube_shorts.YouTubeError, "down"):
+                    youtube_shorts.plan(self.at(21, 18, 25))
+            # A restart at night: the last record is two days old, so one is missing.
+            with self.assertRaisesRegex(youtube_shorts.YouTubeError, "down"):
+                youtube_shorts.plan(self.at(22, 18, 5))
 
     def test_no_short_on_long_video_days(self):
         with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": ""}):
@@ -6321,7 +6344,7 @@ class BrandTests(AccountApiBase):
     def test_every_ornament_file_the_stylesheet_names_exists_and_is_an_svg(self):
         import xml.etree.ElementTree as ET
         names = set(re.findall(r'img/orn/([\w-]+\.svg)', self.css()))
-        self.assertGreaterEqual(len(names), 4)
+        self.assertGreaterEqual(len(names), 3)
         for name in names:
             path = os.path.join(PUBLIC_DIR, "img", "orn", name)
             self.assertTrue(os.path.exists(path), name)
@@ -6347,10 +6370,20 @@ class BrandTests(AccountApiBase):
         self.assertIn("max-age=86400", r.headers["Cache-Control"])
         self.assertEqual(self.fetch("/img/og.png").headers["Cache-Control"], "no-cache")  # everything else unhashed is revalidated
 
+    def test_the_footer_ends_with_the_london_engraving(self):
+        page = self.fetch("/").body.decode()
+        self.assertGreater(page.index('class="footer-london"'), page.index('class="footer-word"'))
+        self.assertNotIn("footer-belt", page + self.css("portal.css"))
+        for name in ("london.webp", "london-1200.webp"):
+            self.assertIn("/img/" + name, page)
+            r = self.fetch("/img/" + name)
+            self.assertEqual((r.code, r.headers["Content-Type"]), (200, "image/webp"))
+            self.assertLess(len(r.body), 260_000)
+
     def test_the_exam_and_its_instructions_have_no_ornament(self):
         page = open(os.path.join(PUBLIC_DIR, "index.html"), encoding="utf-8").read()
         exam = page[page.index('<div id="verification-view"'):]
-        for word in ("td-mark", "orn-", "footer-frieze", "footer-belt"):
+        for word in ("td-mark", "orn-", "footer-frieze", "footer-london"):
             self.assertNotIn(word, exam)
         exam_css = self.css("cd-ielts.css")
         for word in ("td-mark", "orn-belt", "img/orn", "--gold"):

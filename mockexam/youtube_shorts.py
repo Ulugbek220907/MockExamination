@@ -8,7 +8,10 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
     public feed (youtube.com/feeds/videos.xml, the latest 15 videos; a reel counts as up when a video has its title),
     plus the uploads this process made. Nothing goes out on a Tashkent day that already has one, and the next reel is
     the one after the last reel found, so a reel that drops out of the feed is not uploaded again. If the feed cannot
-    be read, nothing is uploaded that time;
+    be read (it can be down for a whole day), the uploads of this process and the "youtube" records in
+    instagram_reels.json ({"id", "day"}, added by hand) stand in, but only when they cannot be missing one: the last
+    known upload was yesterday or today, and this process has been running since before today's window. Otherwise nothing
+    is uploaded that time;
   - it uploads the first reel not uploaded yet (a resumable upload of the file from public/), with a title and a
     description made from the Instagram caption (no emoji, no link, #Shorts);
   - after three failures in a day it stops for that day and logs an error (which reaches the owner on Telegram).
@@ -52,6 +55,7 @@ CHANNEL_ID = "UC_XG3xQCR3m7AG-sFHhpcqg"   # @Testdayuz
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
 
+_started = time.time()    # when this process began: what it uploaded before a restart is not in _done
 _lock = threading.Lock()
 _failures = {}
 _last = {"at": None, "error": None, "posted": None}
@@ -255,13 +259,37 @@ def _read_feed(url):
     return out
 
 
+def known(now):
+    """The same as feed(), from the site's own records, or None when an upload could be missing from them (see above)."""
+    out = {}
+    for item in instagram_reels.queue():
+        record = item.get("youtube")
+        if isinstance(record, dict):
+            noon = datetime.datetime.combine(datetime.date.fromisoformat(record["day"]), datetime.time(12), TASHKENT)
+            out[_key(title(item))] = {"id": record["id"], "at": noon.timestamp()}
+    out.update(_done)
+    if not out or _started >= window(now)[0]:
+        return None
+    last = max(_day(v["at"]) for v in out.values())
+    return out if 0 <= (_day(now) - last).days <= 1 else None
+
+
 def _key(text):
     return " ".join(text.split()).casefold()
 
 
 def plan(now, videos=None):
     """Each reel with whether (and where) it is up, the next one, and whether today has one."""
-    videos = {**(feed() if videos is None else videos), **_done}
+    problem = None
+    if videos is None:
+        try:
+            videos = feed()
+        except YouTubeError as e:
+            videos, problem = known(now), str(e)
+            if videos is None:
+                raise
+            log.warning("YouTube Short: the channel feed is down (%s); using the site's own records", problem[:60])
+    videos = {**videos, **_done}
     reels, last = [], -1
     for i, item in enumerate(instagram_reels.queue()):
         v = videos.get(_key(title(item)))
@@ -273,7 +301,7 @@ def plan(now, videos=None):
                       "link": f"https://youtube.com/shorts/{v['id']}" if v and v.get("id") else None})
     today = _day(now).isoformat()
     return {"reels": reels, "uploadedToday": any(r["day"] == today for r in reels),
-            "next": next((r for r in reels[last + 1:] if not r["held"]), None)}
+            "next": next((r for r in reels[last + 1:] if not r["held"]), None), "feedProblem": problem}
 
 
 def run_due(db=None, now=None, on_posted=None, force=False):
