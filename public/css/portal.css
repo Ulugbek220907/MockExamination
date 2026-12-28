@@ -262,12 +262,15 @@ h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
   -webkit-mask-image: url("../img/orn/girih.svg"); mask-image: url("../img/orn/girih.svg");
 }
 .catalog-head h1::after { margin-bottom: 14px; }
-/* The last line of every page: a key meander in gold, the answer to the belt at the top. */
-.footer-belt {
-  height: 26px; margin-top: clamp(1.5rem, 1rem + 2vw, 2.5rem); background: var(--gold); opacity: 0.92;
-  -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-size: auto 100%; mask-size: auto 100%;
-  -webkit-mask-position: center; mask-position: center;
-  -webkit-mask-image: url("../img/orn/key.svg"); mask-image: url("../img/orn/key.svg");
+/* The last thing on every page: London across the Thames, an engraving cut out above the roofs. It stands in front of
+   the foot of the word, and the water fades into the page colour. The offsets are parts of the picture's own width. */
+.footer-london { --w: 100vw; position: relative; overflow: hidden; margin-top: calc(var(--w) * -0.238); padding-bottom: 12px; pointer-events: none; }
+.footer-london::after { content: ""; position: absolute; inset: auto 0 0; height: 14px; background: var(--ground); }
+.footer-london img { display: block; width: var(--w); max-width: none; height: auto; }
+@media (min-width: 1900px) { .footer-london { margin-top: calc(var(--w) * -0.205); } }   /* the word stops growing at 1760px */
+@media (max-width: 700px) {
+  .footer-london { --w: 118vw; margin-top: calc(var(--w) * -0.205); }
+  .footer-london img { margin-left: -10vw; }
 }
 
 /* Home: the mark drawn large in hairlines beside the four papers; pointing at a paper fills its petal. */
@@ -1561,3 +1564,11 @@ body.signed-in .site-links [data-nav="about"], body.signed-in .site-links [data-
 .sai-answer { white-space: pre-wrap; min-width: 18rem; }
 .sai-other { display: block; margin: 0 0 6px; font-size: 0.9rem; }
 .sai-other input { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
+
+/* Phones. An iPhone zooms the page into any text box smaller than 16px and leaves it shifted sideways, so on touch
+   screens no box is smaller. Nothing may push the page wider than the screen either (clip, not hidden: sticky parts stay). */
+html, body { overflow-x: clip; }
+@media (pointer: coarse) {
+  .candidate-field-group input, .candidate-field-group select, .auth-form input, .inline-form input, .inline-form select,
+  .feedback-form textarea, .feedback-form input[type="email"] { font-size: max(16px, 1em); }
+}
