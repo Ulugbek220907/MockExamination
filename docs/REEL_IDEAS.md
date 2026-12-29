@@ -1,7 +1,7 @@
 # Reel ideas: what students struggle with, and how much demand each problem has
 
 One reel a day goes to Instagram and YouTube Shorts. The idea is chosen from this list, not invented. Views were read on
-28 December 2026 (YouTube search results; the official Instagram Graph API, `business_discovery`).
+28 and 29 December 2026 (YouTube search results; the official Instagram Graph API, `business_discovery`).
 
 ## How an idea is chosen
 
@@ -26,15 +26,15 @@ Refresh the numbers once a week.
 
 | # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
 |---|---|---|---|---|
-| 1 | Every answer starts with "I think"; answers sound basic | [239,032 (40x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [164,796 (28x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [129,706 (22x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec |
-| 2 | Part 2: nothing left to say before two minutes | [175,497 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,849 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec: the first one in 3D |
+| 1 | Every answer starts with "I think"; answers sound basic | [239,032 (40x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [164,796 (28x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [129,706 (22x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec: 382 views after 62 h, skip 62%, watched 8.8 s, 3 saves (2D, white background) |
+| 2 | Part 2: nothing left to say before two minutes | [175,497 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,849 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec, the first one in 3D: 466 views after 48 h, skip 40%, watched 10.4 s, 1 save |
 | 3 | Practising Writing with AI: is my essay any good? | [469,847 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 998 views, skip 71%, watched 4.6 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,589 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w), an Uzbek Short "IELTS endi faqat kompyuterda!" 212,000, English Shorts on the computer test 992,000 and 759,000 | The whole site is the computer test; Listening ends with "Check answers, 02:00" | reel 25, 29 Dec: no answer sheet, no ten minutes, type as you hear |
-| 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,954 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | reel 24, 28 Dec: a memorised line is hollow, "especially when" tells a story |
-| 6 | The examiner's question was not understood | [193,588 (39x)](https://www.instagram.com/reel/DfUpjzKIuyk/); second proof still needed | "Repeat the question" in the Speaking test | reel 22 Dec: 403 views, skip 57%, watched 10.1 s, 1 save; same idea, weak format |
-| 7 | Reading gap-fill: where is the word? | [135,458 (14x)](https://www.instagram.com/reel/Df1_yl2qZfS/); second proof still needed | Answer explained with its place in the text | not made |
+| 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,954 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | reel 24, 28 Dec: a memorised line is hollow, "especially when" tells a story; after 15 h 291 views, skip 47%, watched 12.1 s, 2 saves |
+| 6 | The examiner's question was not understood | [193,880 (39x)](https://www.instagram.com/reel/DfUpjzKIuyk/); [539,000 (English Short)](https://www.youtube.com/shorts/ouSjs01LWyg) | "Repeat the question" in the Speaking test | reel 22 Dec: 403 views, skip 57%, watched 10.1 s, 1 save; same idea, weak format |
+| 7 | Reading gap-fill: where is the word? | [135,744 (14x)](https://www.instagram.com/reel/Df1_yl2qZfS/); [89,000 (English Short)](https://www.youtube.com/shorts/mQ5mFGwCpYM) | Answer explained with its place in the text | reel 26, 30 Dec: read the words next to the gap, decide what kind of word is missing, scan only for that |
 | 8 | No time left for passage 3 | [134,000 Short](https://www.youtube.com/shorts/td_jGlS3mQ4), [752,000 (English Short)](https://www.youtube.com/shorts/RJMxiQZUa-M) | Timer and the review of time | reel 21 Dec: 522 views, skip 56%, watched 9.8 s, 3 saves; same idea, weak format |
-| 9 | Writing introduction: the first sentence | [65,485 (13x)](https://www.instagram.com/reel/DfFUcFlIy4K/); second proof still needed | AI marks Task Response | not made |
+| 9 | Writing introduction: the first sentence | [65,573 (13x)](https://www.instagram.com/reel/DfFUcFlIy4K/), [78,192 (14x), Task 1 phrases](https://www.instagram.com/reel/DhSuOhGN0QP/); [433,000 (English Short, Task 1)](https://www.youtube.com/shorts/UukDwi64-b8) | AI marks Task Response | not made |
 | 10 | Pauses and "eee" | [32,519 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21: made, held back by the owner |
 
 ## Format rules
@@ -58,7 +58,9 @@ Refresh the numbers once a week.
 | 25 Dec, an unknown word in Reading | 230 | 58% | 7.0 s | 0 |
 
 Reach fell from about 1,500–2,000 views a reel (16 to 20 December) to 230–550 (21 to 25 December). Reel 23, the first one
-in 3D, had the lowest skip of the last ten after one day (40%); its 48-hour numbers go in on 29 December.
+in 3D, kept that after 48 hours: skip 40%, against 51% to 62% for the four drawn reels before it. Reel 24, also in 3D, is at 47%
+after 15 hours with the second-longest watch time of the last six (12.1 s). Reach has not come back yet: 200 to 350
+people a reel. So the 3D picture holds people better; what the first second shows to strangers is still the open question.
 
 ## Facts used in reels, with where they come from
 
