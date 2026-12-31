@@ -12,6 +12,8 @@ How it decides, every 10 minutes (server.py runs run_due() in a thread):
     instagram_reels.json ({"id", "day"}, added by hand) stand in, but only when they cannot be missing one: the last
     known upload was yesterday or today, and this process has been running since before today's window. Otherwise nothing
     is uploaded that time;
+  - a reel with a record counts as up even when the feed has no video with its title: that is how a reel the owner uploads
+    by hand, often under another title, is written down ("id" can be left out until the video exists);
   - it uploads the first reel not uploaded yet (a resumable upload of the file from public/), with a title and a
     description made from the Instagram caption (no emoji, no link, #Shorts);
   - after three failures in a day it stops for that day and logs an error (which reaches the owner on Telegram).
@@ -259,14 +261,20 @@ def _read_feed(url):
     return out
 
 
-def known(now):
-    """The same as feed(), from the site's own records, or None when an upload could be missing from them (see above)."""
+def _records(now):
+    """The uploads written down by hand in the queue, up to today: title -> {"id", "at"}."""
     out = {}
     for item in instagram_reels.queue():
         record = item.get("youtube")
-        if isinstance(record, dict):
+        if isinstance(record, dict) and record["day"] <= _day(now).isoformat():
             noon = datetime.datetime.combine(datetime.date.fromisoformat(record["day"]), datetime.time(12), TASHKENT)
-            out[_key(title(item))] = {"id": record["id"], "at": noon.timestamp()}
+            out[_key(title(item))] = {"id": record.get("id"), "at": noon.timestamp()}
+    return out
+
+
+def known(now):
+    """The same as feed(), from the site's own records, or None when an upload could be missing from them (see above)."""
+    out = _records(now)
     out.update(_done)
     if not out or _started >= window(now)[0]:
         return None
@@ -289,7 +297,7 @@ def plan(now, videos=None):
             if videos is None:
                 raise
             log.warning("YouTube Short: the channel feed is down (%s); using the site's own records", problem[:60])
-    videos = {**videos, **_done}
+    videos = {**_records(now), **videos, **_done}
     reels, last = [], -1
     for i, item in enumerate(instagram_reels.queue()):
         v = videos.get(_key(title(item)))

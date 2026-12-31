@@ -5423,6 +5423,20 @@ class YouTubeShortsTests(AccountApiBase):
             with self.assertRaisesRegex(youtube_shorts.YouTubeError, "down"):
                 youtube_shorts.plan(self.at(22, 18, 5))
 
+    def test_a_reel_the_owner_uploads_by_hand_under_another_title_counts_as_up(self):
+        queue = [{"file": f"reels/{n}.mp4", "caption": f"Reel {n}"} for n in "abc"]
+        queue[1]["youtube"] = {"day": "2026-12-21"}                   # no id: the video does not exist yet
+        videos = {"another title": {"id": "vidb", "at": self.at(21, 18, 2)}, "reel a": {"id": "vida", "at": self.at(20, 18, 2)}}
+        with mock.patch.object(instagram_reels, "queue", lambda: queue):
+            self.assertEqual(youtube_shorts.plan(self.at(20, 19), videos)["next"]["n"], 2)      # not that day yet
+            state = youtube_shorts.plan(self.at(21, 12), videos)
+            self.assertEqual((state["uploadedToday"], state["next"]["n"], state["reels"][1]["link"]), (True, 3, None))
+            state = youtube_shorts.plan(self.at(22, 12), videos)
+            self.assertEqual((state["uploadedToday"], state["next"]["n"]), (False, 3))
+            # The same when the feed is down.
+            with mock.patch.object(youtube_shorts, "feed", side_effect=youtube_shorts.YouTubeError("503: down")):
+                self.assertEqual(youtube_shorts.plan(self.at(22, 12))["next"]["n"], 3)
+
     def test_no_short_on_long_video_days(self):
         with mock.patch.dict(os.environ, {"YOUTUBE_LONG_DAYS": ""}):
             self.assertEqual(youtube_shorts.long_days(), set())           # default: a Short every day
@@ -5435,6 +5449,11 @@ class YouTubeShortsTests(AccountApiBase):
             self.assertNotIn(datetime.datetime.fromtimestamp(data["nextAt"], self.TASHKENT).weekday(), (1, 4))
 
     def test_failures_stop_for_the_day_and_admin_endpoint(self):
+        # The admin's upload runs on the real clock, so the uploads written down in the real queue are left out here.
+        queue = [{k: v for k, v in r.items() if k != "youtube"} for r in instagram_reels.queue()]
+        patch = mock.patch.object(instagram_reels, "queue", lambda: queue)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.broken = "403: The request cannot be completed because you have exceeded your quota."
         for minute in (0, 10, 20, 30):
             self.assertIsNone(youtube_shorts.run_due(self.db, self.at(20, 18, minute)))
