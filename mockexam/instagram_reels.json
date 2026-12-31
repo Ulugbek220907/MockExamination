@@ -195,7 +195,10 @@
     "volume": 18,
     "video_volume": 100
    },
-   "youtube": false
+   "youtube": {
+    "id": "BkXqUO3MN58",
+    "day": "2026-12-30"
+   }
   },
   {
    "file": "reels/27-writing-intro-two-sentences.mp4",
@@ -206,7 +209,9 @@
     "volume": 18,
     "video_volume": 100
    },
-   "youtube": false
+   "youtube": {
+    "day": "2026-12-31"
+   }
   },
   {
    "file": "reels/28-listening-map-walk.mp4",
