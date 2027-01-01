@@ -27,7 +27,7 @@ Refresh the numbers once a week.
 | # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
 |---|---|---|---|---|
 | 1 | Every answer starts with "I think"; answers sound basic | [239,032 (40x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [164,796 (28x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [129,706 (22x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec: 399 views after four days, skip 61%, watched 8.9 s, 4 saves (2D, white background) |
-| 2 | Part 2: nothing left to say before two minutes | [175,497 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,849 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec, the first one in 3D: 509 views after five days, skip 41%, watched 10.2 s, 1 save, 2 shares |
+| 2 | Part 2: nothing left to say before two minutes | [175,497 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,849 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec, the first one in 3D: 509 views after five days, skip 41%, watched 10.2 s, 1 save, 2 shares. Reel 30, 3 Jan, realistic people: the examiner stops you at two minutes, which means you filled the time; being silent at 40 seconds is the real danger |
 | 3 | Practising Writing with AI: is my essay any good? | [469,847 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 998 views, skip 71%, watched 4.6 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,589 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w), an Uzbek Short "IELTS endi faqat kompyuterda!" 212,000, English Shorts on the computer test 992,000 and 759,000 | The whole site is the computer test; Listening ends with "Check answers, 02:00" | reel 25, 29 Dec: no answer sheet, no ten minutes, type as you hear; 434 views after 63 h, skip 49%, watched 9.8 s, 2 saves |
 | 5 | What does a band 5 and a band 9 answer sound like? | [10,000,000](https://www.youtube.com/shorts/X60DPGODWC4) and [5,500,000](https://www.youtube.com/shorts/gn6IFbBTVxg) (English Shorts), [61,954 (6.5x)](https://www.instagram.com/reel/DfueK62Ikg4/) | AI examiner's estimated band | reel 24, 28 Dec: a memorised line is hollow, "especially when" tells a story; 443 views after four days, skip 46%, watched 11.9 s, 2 saves |
@@ -38,7 +38,32 @@ Refresh the numbers once a week.
 | 10 | Pauses and "eee" | [32,519 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21: made, held back by the owner |
 | 11 | Listening map: the speaker is already two questions ahead | our own 12 Dec reel: 48,518 views, 1,085 saves (33 times our usual); English Shorts [476,000](https://www.youtube.com/shorts/8a2Hf1PVU8E), [168,000](https://www.youtube.com/shorts/cOwz8uYsdmE) | The map question with its audio, and the sentence marked in the transcript | 12 Dec: 64 s, flat drawing, white middle. Reel 28, 1 Jan: 28.5 s in 3D, opens with a mother sending her son for bread, then he walks inside the map of our Listening Test 1; the café question is left to the viewer |
 
-## Format rules
+## The new format, tried from reel 30 (3 January 2027)
+
+Read on 1 January over 30 reels, without using any earlier rule:
+
+| When | What | Median views | Skip | Sends per view |
+|---|---|---|---|---|
+| 3 to 10 Dec | family comedy, 10 to 17 s | 22,683 | 31% | 0.11% |
+| 12 Dec | one map lesson, 64 s | 50,950 | 58% | 2.81% |
+| 13 to 20 Dec | screens of the site | 1,549 | | |
+| 21 to 26 Dec | drawn characters | 440 | | |
+| 27 to 31 Dec | 3D cartoon | 441 | 55% | 0.21% |
+
+What we did wrong: the hook spoke only to people who already study IELTS; a list of tips with an advert in the middle in place
+of one story; metaphors (a train, a bee, sheep) in place of the thing itself; every reel looked the same; we watched the skip
+rate and not the sends. Short explainers that work (Zack D. Films is the model) do the opposite, so a reel in this format:
+
+- answers **one question**, and keeps the answer for the end: the worst moment first, the real reason after it;
+- shows **exactly what the sentence says**, in a real place with real materials: a hand, a clock, a heart that drops;
+- has a new picture every one or two seconds, and the camera moves in every one of them;
+- has at least one picture nobody expects in the first five seconds (reel 30: the heart seen through the body);
+- runs 22 to 32 seconds, stops right after the last point, and the last picture is the first one again;
+- TestDay is part of the story (how the problem is measured), one short scene, never a stop in the middle.
+
+Judge it by sends and saves first, then watch time, then skip. People are made with MPFB (MakeHuman for Blender, CC0 assets).
+
+## Format rules (the 3D cartoon, reels 23 to 29)
 
 - Dark navy background, never white: most people watch in bed with the light off (owner, 26 December).
 - The 3D characters, real TestDay screens. No classroom or office.
@@ -82,6 +107,8 @@ strangers is still the open question.
 
 ## Facts used in reels, with where they come from
 
+- Speaking Part 2: you speak for up to two minutes and the examiner stops you when the time is up, whatever your level
+  ([IDP](https://ielts.idp.com/egypt/prepare/speaking)). TestDay's AI examiner stops you at two minutes too.
 - Computer Listening: two minutes at the end to check, no ten minutes to transfer; paper: ten minutes
   ([IDP](https://ielts.idp.com/about/ielts-on-computer)). TestDay's exam mode gives the same two minutes.
 - IELTS in Uzbekistan is on computer only since 11 July 2025
