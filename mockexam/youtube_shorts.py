@@ -24,6 +24,8 @@ hand in YouTube Studio).
 Settings (Render → testday → Environment):
   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN   the OAuth client and the owner's refresh token
   YOUTUBE_SHORTS     "off" stops the uploads (on by default when the three are set)
+                     ("youtube_paused": "why" at the top of instagram_reels.json stops them too; Instagram goes on.
+                     Take it out and the reels continue one a day from the first one not uploaded)
   YOUTUBE_TIME       the Tashkent time uploads may start, HH:MM (default 18:00)
   YOUTUBE_PRIVACY    public (default), unlisted or private
   YOUTUBE_CHANNEL_ID the channel whose feed is read (default: @Testdayuz)
@@ -84,6 +86,8 @@ def configured():
 
 
 def enabled():
+    if instagram_reels.youtube_paused():
+        return False
     return os.environ.get("YOUTUBE_SHORTS", "on").strip().lower() not in ("off", "0", "no", "false")
 
 
@@ -357,7 +361,7 @@ def run_due(db=None, now=None, on_posted=None, force=False):
 def status(db=None, now=None):
     now = time.time() if now is None else now
     hour, minute = post_time()
-    out = {"enabled": enabled(), "configured": configured(), "time": f"{hour:02d}:{minute:02d}",
+    out = {"enabled": enabled(), "paused": instagram_reels.youtube_paused(), "configured": configured(), "time": f"{hour:02d}:{minute:02d}",
            "privacy": privacy(), "failuresToday": _failures.get(_day(now), 0), "lastError": _last["error"],
            "lastPosted": _last["posted"]}
     try:

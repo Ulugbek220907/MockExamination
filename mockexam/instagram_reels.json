@@ -1,5 +1,6 @@
 {
  "about": "Reels the site posts to Instagram, one a day, in this order (see mockexam/instagram_reels.py). A reel counts as posted when a post on the account starts with its caption's first line. Order: the biggest problems first (the ones that cost a student a band, not a trick they could look up).",
+ "youtube_paused": "The owner paused YouTube on 1 January 2027; Instagram goes on.",
  "reels": [
   {
    "file": "reels/01-writing-task1.mp4",

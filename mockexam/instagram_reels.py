@@ -93,6 +93,12 @@ def queue():
         return json.load(f)["reels"]
 
 
+def youtube_paused():
+    """Why the YouTube uploads are paused ("youtube_paused" in the queue file), or "" when they run."""
+    with open(QUEUE_FILE, encoding="utf-8") as f:
+        return json.load(f).get("youtube_paused") or ""
+
+
 def first_line(text):
     line = next((ln for ln in str(text or "").splitlines() if ln.strip()), "")
     return " ".join(line.split()).casefold()
