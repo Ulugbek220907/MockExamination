@@ -26,7 +26,7 @@ Refresh the numbers once a week.
 
 | # | Pain | Proof (views, times usual) | What TestDay shows | Ours so far |
 |---|---|---|---|---|
-| 1 | Every answer starts with "I think"; answers sound basic | [239,032 (40x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [164,796 (28x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [129,706 (22x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec: 399 views after four days, skip 61%, watched 8.9 s, 4 saves (2D, white background) |
+| 1 | Every answer starts with "I think"; answers sound basic | [239,032 (40x)](https://www.instagram.com/reel/Dgpfp9Nsjx5/), [164,796 (28x)](https://www.instagram.com/reel/DgxNzgQtFZY/), [129,706 (22x)](https://www.instagram.com/reel/DgsCsj8MnEa/); [1,800,000 (English Short)](https://www.youtube.com/shorts/GcEtUE5V0x0) | Report, "Words that would lift your band": you said, try | reel 22, 26 Dec: 399 views after four days, skip 61%, watched 8.9 s, 4 saves (2D, white background). Reel 31, 4 Jan, realistic people: two answers without mistakes, 5 and 9; "I can't even wash the dishes without it" puts a picture in the listener's head, "very good" does not |
 | 2 | Part 2: nothing left to say before two minutes | [175,497 (35x)](https://www.instagram.com/reel/DfXONAvoRxE/), [115,849 (12x)](https://www.instagram.com/reel/DfwQ5_5KfWn/) | Cue card, 1 minute to prepare, "Part 2 long turn: aim for close to 2:00" | reel 23, 27 Dec, the first one in 3D: 509 views after five days, skip 41%, watched 10.2 s, 1 save, 2 shares. Reel 30, 3 Jan, realistic people: the examiner stops you at two minutes, which means you filled the time; being silent at 40 seconds is the real danger |
 | 3 | Practising Writing with AI: is my essay any good? | [469,847 (21x)](https://www.instagram.com/reel/DIBEaYcNYzf/), [2,018,095 (English long video)](https://www.youtube.com/watch?v=hS7J1fNOulg) | AI marks the essay on the four criteria | reel 19 Dec: 998 views, skip 71%, watched 4.6 s, 11 saves |
 | 4 | The computer test is unfamiliar | [181,589 (16x)](https://www.instagram.com/reel/Chejgxlti9-/), [194,000 Short](https://www.youtube.com/shorts/uWnkzT-lF5w), an Uzbek Short "IELTS endi faqat kompyuterda!" 212,000, English Shorts on the computer test 992,000 and 759,000 | The whole site is the computer test; Listening ends with "Check answers, 02:00" | reel 25, 29 Dec: no answer sheet, no ten minutes, type as you hear; 434 views after 63 h, skip 49%, watched 9.8 s, 2 saves |
@@ -38,7 +38,10 @@ Refresh the numbers once a week.
 | 10 | Pauses and "eee" | [32,519 (6.5x)](https://www.instagram.com/reel/DfSFvFQoQZv/); English Shorts on it stay under 1,000 | "Long pauses" and "Fillers" per minute | reel 21: made, held back by the owner |
 | 11 | Listening map: the speaker is already two questions ahead | our own 12 Dec reel: 48,518 views, 1,085 saves (33 times our usual); English Shorts [476,000](https://www.youtube.com/shorts/8a2Hf1PVU8E), [168,000](https://www.youtube.com/shorts/cOwz8uYsdmE) | The map question with its audio, and the sentence marked in the transcript | 12 Dec: 64 s, flat drawing, white middle. Reel 28, 1 Jan: 28.5 s in 3D, opens with a mother sending her son for bread, then he walks inside the map of our Listening Test 1; the café question is left to the viewer |
 
-## The new format, tried from reel 30 (3 January 2027)
+## The new format, tried in reels 29, 30 and 31 (2, 3 and 4 January 2027)
+
+The owner decides whether to go on after seeing the results of these three days. Read each one 48 hours after it goes out
+(the last on 6 January in the evening) and send the three in one table next to the older reels.
 
 Read on 1 January over 30 reels, without using any earlier rule:
 
@@ -60,6 +63,8 @@ rate and not the sends. Short explainers that work (Zack D. Films is the model) 
 - has at least one picture nobody expects in the first five seconds (reel 30: the heart seen through the body);
 - runs 22 to 32 seconds, stops right after the last point, and the last picture is the first one again;
 - TestDay is part of the story (how the problem is measured), one short scene, never a stop in the middle.
+
+A caption never covers a 3D word: move that line up, or drop the caption where the 3D word already says it.
 
 Judge it by sends and saves first, then watch time, then skip. People are made with MPFB (MakeHuman for Blender, CC0 assets).
 
