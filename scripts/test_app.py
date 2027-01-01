@@ -5315,6 +5315,18 @@ class YouTubeShortsTests(AccountApiBase):
         env = mock.patch.dict(os.environ, self.ENV)
         env.start()
         self.addCleanup(env.stop)
+        running = mock.patch.object(youtube_shorts.instagram_reels, "youtube_paused", lambda: "")
+        running.start()
+        self.addCleanup(running.stop)
+
+    def test_paused_in_the_queue_file_nothing_is_uploaded(self):
+        with mock.patch.object(youtube_shorts.instagram_reels, "youtube_paused", lambda: "the owner paused it"):
+            self.assertIsNone(youtube_shorts.run_due(self.db, now=self.at(12, 18, 5)))
+            self.assertIsNone(youtube_shorts.run_due(self.db, now=self.at(12, 18, 5), force=True))
+            self.assertEqual(self.requests, [])
+            state = youtube_shorts.status(self.db, now=self.at(12, 18, 5))
+        self.assertFalse(state["enabled"])
+        self.assertEqual(state["paused"], "the owner paused it")
 
     def google(self, req, timeout=60):
         self.requests.append(req)
